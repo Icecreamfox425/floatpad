@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>FloatPad Capture</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { --accent: #5ad2ff; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%;
+    overflow: hidden; background: transparent; cursor: crosshair;
+    font-family: "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none;
+  }
+  #dim {
+    position: fixed; inset: 0; background: rgba(6, 10, 16, .45);
+    transition: opacity .18s ease; opacity: 0; pointer-events: none;
+  }
+  body.armed #dim { opacity: 1; }
+
+  #hint {
+    position: fixed; left: 50%; top: 26px; transform: translateX(-50%) translateY(-6px);
+    padding: 7px 14px; border-radius: 999px;
+    background: rgba(8, 12, 18, .82);
+    border: 1px solid color-mix(in oklab, var(--accent) 45%, transparent);
+    color: #dcecff; font-size: 12px; letter-spacing: .8px; white-space: nowrap;
+    box-shadow: 0 0 18px 2px color-mix(in oklab, var(--accent) 35%, transparent);
+    opacity: 0; transition: opacity .22s ease, transform .22s ease;
+    pointer-events: none;
+  }
+  body.armed #hint { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #hint b { color: var(--accent); font-weight: 600; }
+
+  #sel {
+    position: fixed; display: none; pointer-events: none;
+    border: 1px solid rgba(255, 255, 255, .92);
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--accent) 70%, transparent),
+      0 0 18px 3px color-mix(in oklab, var(--accent) 60%, transparent),
+      inset 0 0 0 1px color-mix(in oklab, var(--accent) 30%, transparent),
+      0 0 0 100vmax rgba(6, 10, 16, .45);
+  }
+  #sel.live { display: block; }
+  #sel .cn {
+    position: absolute; width: 5px; height: 5px; background: #fff;
+    box-shadow: 0 0 6px var(--accent);
+  }
+  #sel .cn.tl { left: -3px; top: -3px; }
+  #sel .cn.tr { right: -3px; top: -3px; }
+  #sel .cn.bl { left: -3px; bottom: -3px; }
+  #sel .cn.br { right: -3px; bottom: -3px; }
+  #sel .tag {
+    position: absolute; left: 0; top: -22px;
+    padding: 1px 6px; border-radius: 4px; font-size: 10.5px; letter-spacing: .4px;
+    background: rgba(8, 12, 18, .9); color: #dcecff;
+    border: 1px solid color-mix(in oklab, var(--accent) 45%, transparent);
+    white-space: nowrap;
+  }
+  #sel.flip .tag { top: auto; bottom: -22px; }
+
+  #fly {
+    position: fixed; display: none; pointer-events: none;
+    background-repeat: no-repeat; background-size: 100% 100%;
+    border: 1px solid rgba(255, 255, 255, .75);
+    box-shadow: 0 0 22px 4px color-mix(in oklab, var(--accent) 55%, transparent);
+    will-change: transform, opacity;
+    transform-origin: center center;
+  }
+  #fly.go {
+    transition: transform .62s cubic-bezier(.22, 1, .36, 1), opacity .62s ease, border-radius .62s ease, box-shadow .62s ease;
+  }
+</style>
+</head>
+<body>
+  <div id="dim"></div>
+  <div id="hint">按住左键拖拽选择区域 · <b>Esc</b> 取消</div>
+  <div id="sel">
+    <span class="cn tl"></span><span class="cn tr"></span><span class="cn bl"></span><span class="cn br"></span>
+    <span class="tag" id="tag">0 × 0</span>
+  </div>
+  <div id="fly"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const sel = $('#sel');
+const tag = $('#tag');
+const fly = $('#fly');
+const dim = $('#dim');
+
+let armed = false;
+let dragging = false;
+let sx = 0, sy = 0, cx = 0, cy = 0;
+let target = { x: 0, y: 0 };
+
+function setAccent(c) {
+  if (c) document.documentElement.style.setProperty('--accent', c);
+}
+
+function reset() {
+  armed = true;
+  dragging = false;
+  sel.classList.remove('live', 'flip');
+  fly.style.display = 'none';
+  fly.classList.remove('go');
+  fly.style.transform = 'none';
+  fly.style.opacity = '1';
+  dim.style.opacity = '';
+  document.body.classList.add('armed');
+}
+
+function rectOf() {
+  return {
+    x: Math.min(sx, cx),
+    y: Math.min(sy, cy),
+    w: Math.abs(cx - sx),
+    h: Math.abs(cy - sy),
+  };
+}
+
+window.addEventListener('mousedown', (e) => {
+  if (e.button !== 0 || !armed) return;
+  dragging = true;
+  sx = cx = e.clientX;
+  sy = cy = e.clientY;
+  sel.classList.add('live');
+  sel.style.left = sx + 'px';
+  sel.style.top = sy + 'px';
+  sel.style.width = '0px';
+  sel.style.height = '0px';
+});
+
+window.addEventListener('mousemove', (e) => {
+  if (!dragging) return;
+  cx = e.clientX; cy = e.clientY;
+  const r = rectOf();
+  sel.style.left = r.x + 'px';
+  sel.style.top = r.y + 'px';
+  sel.style.width = r.w + 'px';
+  sel.style.height = r.h + 'px';
+  tag.textContent = `${Math.round(r.w)} × ${Math.round(r.h)}`;
+  sel.classList.toggle('flip', r.y < 26);
+  // 选区外变暗，选区保持原样
+  dim.style.opacity = '0';
+});
+
+window.addEventListener('mouseup', (e) => {
+  if (!dragging) return;
+  dragging = false;
+  const r = rectOf();
+  if (r.w < 6 || r.h < 6) {
+    sel.classList.remove('live');
+    dim.style.opacity = '';
+    fp.ovCancel();
+    return;
+  }
+  sel.classList.remove('live');
+  fp.ovPick(r);
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    armed = false;
+    if (dragging) { dragging = false; sel.classList.remove('live'); }
+    fp.ovCancel();
+  }
+});
+
+/* 主进程事件 */
+fp.ovReset(({ target: t }) => {
+  if (t) target = t;
+  reset();
+});
+
+fp.ovCapturing(() => {
+  // 截屏前把遮罩彻底清空，避免被拍进去
+  document.body.classList.remove('armed');
+  sel.classList.remove('live');
+  dim.style.opacity = '0';
+});
+
+fp.ovFly(({ sel: r, dataUrl, target: t }) => {
+  armed = false;
+  if (t) target = t;
+  document.body.classList.remove('armed');
+  sel.classList.remove('live');
+  dim.style.opacity = '0';
+
+  fly.style.display = 'block';
+  fly.style.left = r.x + 'px';
+  fly.style.top = r.y + 'px';
+  fly.style.width = r.w + 'px';
+  fly.style.height = r.h + 'px';
+  fly.style.backgroundImage = `url("${dataUrl}")`;
+  fly.style.transform = 'none';
+  fly.style.opacity = '1';
+  fly.style.borderRadius = '0px';
+
+  const endW = 24, endH = 24;
+  const dx = target.x - (r.x + r.w / 2);
+  const dy = target.y - (r.y + r.h / 2);
+  const sX = endW / Math.max(1, r.w);
+  const sY = endH / Math.max(1, r.h);
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      fly.classList.add('go');
+      fly.style.transform = `translate(${dx}px, ${dy}px) scale(${sX}, ${sY})`;
+      fly.style.borderRadius = '6px';
+      fly.style.opacity = '0.15';
+      fly.style.boxShadow = '0 0 10px 2px color-mix(in oklab, var(--accent) 30%, transparent)';
+    });
+  });
+
+  setTimeout(() => { fly.style.display = 'none'; fp.ovFlyDone(); }, 660);
+});
+
+fp.onCfg && fp.onCfg((cfg) => { if (cfg && cfg.accent) setAccent(cfg.accent); });
+</script>
+</body>
+</html>

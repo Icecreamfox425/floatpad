@@ -1,0 +1,21 @@
+{
+  "name": "floatpad",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FloatPad - 贴边悬浮对话浮窗",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "test": "node tools/test-context.js",
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "41.7.1"
+  }
+}

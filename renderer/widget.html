@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>FloatPad</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body class="collapsed">
+
+<div id="app">
+
+  <div class="topline"></div>
+
+  <!-- 收起状态下露在屏幕边缘的把柄 -->
+  <div class="handle" id="handle">
+    <i></i><i></i><i></i>
+  </div>
+
+  <!-- 主矩形：输入框 + 历史 + 设置 -->
+  <section class="bar" id="bar">
+    <div class="grip" id="grip" title="拖动我到屏幕左/右侧任意高度">
+      <i></i><i></i><i></i>
+    </div>
+    <div class="bar-inner">
+      <div class="field" id="field">
+        <div class="chips" id="chips"></div>
+        <textarea id="ta" rows="1" placeholder="说点什么…"></textarea>
+        <button class="send" id="send">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 5v6.2a4 4 0 0 1-4 4H5.4"/>
+            <path d="M9.6 11.2 5.4 15.4l4.2 4.2"/>
+          </svg>
+        </button>
+      </div>
+
+      <button class="ibtn" id="btnHist" data-label="浏览历史">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.8V12l3 1.9"/></svg>
+      </button>
+
+      <button class="ibtn" id="btnSet" data-label="设置">
+        <svg viewBox="0 0 24 24"><path d="M4 7.2h9M17.5 7.2H20M4 16.8h4.5M13 16.8h7"/><circle cx="15.2" cy="7.2" r="2.2"/><circle cx="10.6" cy="16.8" r="2.2"/></svg>
+      </button>
+    </div>
+  </section>
+
+  <!-- 主体矩形外侧的截图按钮 -->
+  <div class="shotbar" id="shotbar">
+    <button class="shot" id="btnShot">
+      <svg viewBox="0 0 24 24"><path d="M4 8.4h3.1L8.9 6h6.2l1.8 2.4H20v9.6H4z"/><circle cx="12" cy="13" r="3.1"/></svg>
+      <span>截图</span>
+    </button>
+  </div>
+
+  <!-- 面板 -->
+  <section class="panel" id="panel">
+    <header class="phead">
+      <span class="ptitle" id="ptitle"></span>
+      <button class="back" id="btnBack">
+        <svg viewBox="0 0 24 24"><path d="M14.4 6.4 8.8 12l5.6 5.6"/></svg>
+      </button>
+    </header>
+    <div class="pbody" id="pbody"></div>
+  </section>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script src="widget.js"></script>
+</body>
+</html>
