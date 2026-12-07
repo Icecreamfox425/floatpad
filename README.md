@@ -74,7 +74,7 @@ Windows 桌面 Electron 应用，主体是一个 **屏宽 1/8 × 屏高 1/16** �
 **环境**：Windows 10/11、Node.js 18+（开发用 22）、npm。
 
 ```bash
-git clone https://github.com/<your-name>/floatpad.git
+git clone https://github.com/Icecreamfox425/floatpad.git
 cd floatpad
 npm install          # 会下载 Electron 41 二进制，约 100MB+
 npm start            # 带控制台启动，方便看日志
