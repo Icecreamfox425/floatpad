@@ -4,9 +4,10 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const raf = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
-const PANEL_H = { history: 372, settings: 470, chat: 496 };
-const PANEL_LABEL = { history: '浏览历史', settings: '设置', chat: '对话' };
-const PANEL_TITLE = { history: '浏览历史', settings: '设置', chat: '对话' };
+const PANEL_H = { history: 372, settings: 590, chat: 496, trend: 520, news: 520 };
+const PANEL_W = { settings: 320, trend: 380, news: 380 };
+const PANEL_LABEL = { history: '浏览历史', settings: '设置', chat: '对话', trend: '趋势', news: '简报' };
+const PANEL_TITLE = { history: '浏览历史', settings: '设置', chat: '对话', trend: 'AI 趋势', news: 'AI 简报' };
 
 const ICON = {
   send: '<svg viewBox="0 0 24 24"><path d="M20 5v6.2a4 4 0 0 1-4 4H5.4"/><path d="M9.6 11.2 5.4 15.4l4.2 4.2"/></svg>',
@@ -34,9 +35,14 @@ function applyTheme(cfg) {
 /* ---------------- 尺寸 ---------------- */
 let pendingSync = 0;
 let lastH = 0;
+let lastW = 0;
 
 function barHeight() {
   return Math.ceil($('#bar').getBoundingClientRect().height) + 26;
+}
+
+function panelWidth(name) {
+  return PANEL_W[name] || (S.meta ? S.meta.W : 240);
 }
 
 function syncSize(force) {
@@ -44,9 +50,11 @@ function syncSize(force) {
   pendingSync = requestAnimationFrame(() => {
     pendingSync = 0;
     const h = S.mode === 'panel' ? (PANEL_H[S.panel] || 400) : barHeight();
-    if (!force && h === lastH) { reportAttach(); return; }
+    const w = S.mode === 'panel' ? panelWidth(S.panel) : (S.meta ? S.meta.W : 240);
+    if (!force && h === lastH && w === lastW) { reportAttach(); return; }
     lastH = h;
-    fp.setSize(h, S.meta ? S.meta.W : 240);
+    lastW = w;
+    fp.setSize(h, w);
     setTimeout(reportAttach, 40);
   });
 }
@@ -120,6 +128,8 @@ async function openPanel(name, srcBtn) {
   if (S.mode === 'panel') return;
   S.mode = 'panel';
   S.panel = name;
+  // 宽面板会把窗口整体挪位，Windows 可能因此丢一次焦点，先挡掉 blur
+  fp.blurGuard();
   fp.state({ panelOpen: true, panelName: name });
 
   document.body.classList.remove('collapsed');
@@ -217,6 +227,8 @@ function buildPanel(name) {
   if (name === 'history') buildHistory(body);
   else if (name === 'settings') buildSettings(body);
   else if (name === 'chat') buildChat(body);
+  else if (name === 'trend') buildTrend(body);
+  else if (name === 'news') buildNews(body);
 }
 
 const fmtTime = (iso) => {
@@ -225,6 +237,203 @@ const fmtTime = (iso) => {
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   } catch (_) { return ''; }
 };
+
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
+  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+));
+
+const fmtAgo = (ts) => {
+  if (!ts) return '尚未采集';
+  const s = Math.floor((Date.now() - ts) / 1000);
+  if (s < 60) return '刚刚';
+  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
+  if (s < 86400) return `${Math.floor(s / 3600)} 小时前`;
+  return `${Math.floor(s / 86400)} 天前`;
+};
+
+/* ---------------- 趋势面板 ---------------- */
+let trendFilter = 'all';
+
+async function buildTrend(body) {
+  const scroll = body.scrollTop;
+  body.innerHTML = '';
+  const data = (await fp.trendGet()) || {};
+  const st = (await fp.trendStatus()) || {};
+  const items = data.items || [];
+  const keywords = (data.report && data.report.keywords) || [];
+
+  const head = document.createElement('div');
+  head.className = 'wp-head';
+  head.innerHTML = `<span class="dot ${st.online ? 'on' : ''}"></span>`
+    + `<span>${st.online ? '在线' : '离线'}</span>`
+    + `<em>${esc(fmtAgo(data.at))}</em><span class="grow"></span>`;
+  const btn = document.createElement('button');
+  btn.className = 'wp-mini';
+  btn.textContent = st.busy ? '采集中' : '刷新';
+  btn.disabled = !!st.busy;
+  btn.onclick = async () => {
+    btn.disabled = true;
+    btn.textContent = '采集中';
+    const r = await fp.trendRefresh();
+    if (!r.ok && r.error) toast(r.error, 'err');
+    buildTrend($('#pbody'));
+  };
+  head.appendChild(btn);
+  body.appendChild(head);
+
+  if (!items.length) {
+    const e = document.createElement('div');
+    e.className = 'empty';
+    e.textContent = st.online ? '正在采集，稍等片刻…' : '当前离线，联网后会自动采集。';
+    body.appendChild(e);
+    const sk = document.createElement('div');
+    sk.className = 'skel';
+    sk.innerHTML = '<i></i><i></i><i></i>';
+    body.appendChild(sk);
+    return;
+  }
+
+  if (keywords.length) {
+    // 柱长按“出现次数”归一，和右边的数字对得上（score 另有 AI 术语加权，会让人误以为标错）
+    const top = keywords.slice(0, 6);
+    const max = Math.max(...top.map((k) => k.count), 1);
+    const box = document.createElement('div');
+    box.className = 'tkw';
+    top.forEach((k) => {
+      const row = document.createElement('div');
+      row.className = 'tkw-row';
+      row.innerHTML = `<span class="tkw-name">${esc(k.keyword)}</span>`
+        + `<span class="tkw-bar"><i style="width:${Math.max(8, Math.round((k.count / max) * 100))}%"></i></span>`
+        + `<span class="tkw-n">${k.count}</span>`;
+      box.appendChild(row);
+    });
+    body.appendChild(box);
+  }
+
+  const labels = [...new Set(items.map((i) => i.sourceLabel))];
+  if (trendFilter !== 'all' && !labels.includes(trendFilter)) trendFilter = 'all';
+  const chips = document.createElement('div');
+  chips.className = 'chips-row';
+  const chip = (label, val) => {
+    const b = document.createElement('button');
+    b.className = 'chip-src' + (trendFilter === val ? ' on' : '');
+    b.textContent = label;
+    b.onclick = () => { trendFilter = val; buildTrend($('#pbody')); };
+    return b;
+  };
+  chips.appendChild(chip('全部', 'all'));
+  labels.forEach((l) => chips.appendChild(chip(l, l)));
+  body.appendChild(chips);
+
+  const shown = items.filter((i) => trendFilter === 'all' || i.sourceLabel === trendFilter).slice(0, 50);
+  const list = document.createElement('div');
+  list.className = 'tlist';
+  shown.forEach((it) => {
+    const row = document.createElement('div');
+    row.className = 'trow';
+    const more = it.moreSources && it.moreSources.length > 1 ? `<span>+${it.moreSources.length - 1}</span>` : '';
+    row.innerHTML = `<span class="mark"></span><div class="tbody">`
+      + `<div class="tmeta"><b>${esc(it.sourceLabel)}</b>${more}<span>${esc(fmtAgo(it.ts))}</span></div>`
+      + `<div class="ttitle">${esc(it.title)}</div></div>`;
+    row.onclick = () => fp.openItem(it.url);
+    list.appendChild(row);
+  });
+  body.appendChild(list);
+
+  if (!shown.length) {
+    const e = document.createElement('div');
+    e.className = 'empty';
+    e.textContent = '这个来源暂时没有条目。';
+    body.appendChild(e);
+  }
+  body.scrollTop = scroll;
+}
+
+/* ---------------- 简报面板 ---------------- */
+const newsState = { busy: false, phase: '', error: '' };
+
+async function buildNews(body) {
+  const scroll = body.scrollTop;
+  body.innerHTML = '';
+  const res = (await fp.newsList()) || { dir: '', items: [] };
+  const items = res.items || [];
+
+  const head = document.createElement('div');
+  head.className = 'wp-head';
+  head.innerHTML = `<span class="dot ${items.length ? 'on' : ''}"></span>`
+    + `<span>${items.length} 篇</span>`
+    + `<em>${esc(items.length ? fmtAgo(items[0].mtime) : '还没生成过')}</em>`
+    + '<span class="grow"></span>';
+  body.appendChild(head);
+
+  const note = document.createElement('div');
+  note.className = 'note';
+  note.textContent = res.dir || '未设置简报目录';
+  body.appendChild(note);
+
+  const act = document.createElement('div');
+  act.className = 'news-act';
+  const b1 = document.createElement('button');
+  b1.className = (newsState.busy ? 'busy' : 'primary');
+  b1.textContent = newsState.busy ? '取消生成' : '生成今天的简报';
+  b1.onclick = async () => {
+    if (newsState.busy) { await fp.newsCancel(); return; }
+    newsState.busy = true;
+    newsState.error = '';
+    buildNews($('#pbody'));
+    const r = await fp.newsBuild({});
+    newsState.busy = false;
+    if (!r.ok) {
+      newsState.error = r.error || '生成失败';
+      toast(newsState.error, 'err');
+    }
+    buildNews($('#pbody'));
+  };
+  act.appendChild(b1);
+  const b2 = document.createElement('button');
+  b2.textContent = '打开文件夹';
+  b2.onclick = () => fp.newsOpenDir();
+  act.appendChild(b2);
+  body.appendChild(act);
+
+  if (newsState.busy) {
+    const n = document.createElement('div');
+    n.className = 'note';
+    n.textContent = newsState.phase === 'humanize' ? '正在按 Humanizer-zh 规则去 AI 味…' : 'AI 正在整理采集到的素材…';
+    body.appendChild(n);
+    const sk = document.createElement('div');
+    sk.className = 'skel';
+    sk.innerHTML = '<i></i><i></i><i></i>';
+    body.appendChild(sk);
+  }
+  if (newsState.error) {
+    const n = document.createElement('div');
+    n.className = 'note err';
+    n.textContent = newsState.error;
+    body.appendChild(n);
+  }
+
+  const list = document.createElement('div');
+  list.className = 'tlist';
+  items.forEach((it) => {
+    const row = document.createElement('div');
+    row.className = 'nrow';
+    row.innerHTML = `<span class="mark"></span><div class="tbody">`
+      + `<div class="ntitle">${esc(it.title || it.name)}</div>`
+      + `<div class="nsub">${esc(it.name.replace('_', ' '))} · ${(it.size / 1024).toFixed(1)} KB</div></div>`;
+    row.onclick = () => fp.readerOpen({ kind: 'news', file: it.file });
+    list.appendChild(row);
+  });
+  body.appendChild(list);
+
+  if (!items.length) {
+    const e = document.createElement('div');
+    e.className = 'empty';
+    e.textContent = '还没有简报。点上面「生成今天的简报」试试，或在设置里打开自动生成。';
+    body.appendChild(e);
+  }
+  body.scrollTop = scroll;
+}
 
 async function buildHistory(body) {
   const recs = await fp.todayRecs();
@@ -366,6 +575,94 @@ function buildSettings(body) {
   [url, key, model, btns, status].forEach((n) => s3.appendChild(n));
   body.appendChild(s3);
 
+  /* 趋势采集 */
+  const trCfg = Object.assign({ enabled: true, intervalMin: 30, sources: {} }, S.cfg.trend || {});
+  const s5 = sec('趋势采集');
+  const trSw = document.createElement('label');
+  trSw.className = 'switchrow';
+  trSw.innerHTML = `<span>启用定时采集</span><input type="checkbox" id="trEnabled"><i></i>`;
+  s5.appendChild(trSw);
+
+  const chipWrap = document.createElement('div');
+  chipWrap.className = 'chips-row';
+  const SRCS = [
+    ['github', 'GitHub'], ['hackernews', 'HN'], ['arxiv', 'arXiv'],
+    ['juejin', '掘金'], ['csdn', 'CSDN'], ['infoq', 'InfoQ'], ['reddit', 'Reddit'],
+  ];
+  const srcState = Object.assign({}, trCfg.sources || {});
+  SRCS.forEach(([key, label]) => {
+    const b = document.createElement('button');
+    b.className = 'chip-src' + (srcState[key] ? ' on' : '');
+    b.textContent = label;
+    b.onclick = async () => {
+      srcState[key] = !srcState[key];
+      b.classList.toggle('on', !!srcState[key]);
+      await fp.setCfg({ trend: { sources: Object.assign({}, srcState) } });
+      S.cfg = await fp.getCfg();
+    };
+    chipWrap.appendChild(b);
+  });
+  s5.appendChild(chipWrap);
+
+  const ivRow = document.createElement('div');
+  ivRow.className = 'colorrow';
+  ivRow.innerHTML = `<span style="font-size:10px;color:var(--dim);flex:none">间隔（分钟）</span>`
+    + `<input type="text" id="trInterval" value="${Number(trCfg.intervalMin) || 30}">`;
+  s5.appendChild(ivRow);
+
+  const trBtns = document.createElement('div');
+  trBtns.className = 'rowbtns';
+  trBtns.innerHTML = `<button id="trNow">立即采集</button>`;
+  s5.appendChild(trBtns);
+  body.appendChild(s5);
+
+  /* 新闻简报 */
+  const newsCfg = Object.assign(
+    { auto: true, outDir: 'E:\\News', maxItems: 20, minGapHours: 6, humanize: true },
+    S.cfg.news || {}
+  );
+  const saveNews = async (patch) => {
+    Object.assign(newsCfg, patch);
+    await fp.setCfg({ news: Object.assign({}, newsCfg) });
+    S.cfg = await fp.getCfg();
+  };
+
+  const s6 = sec('新闻简报');
+  const newsSw = document.createElement('label');
+  newsSw.className = 'switchrow';
+  newsSw.innerHTML = `<span>联网后自动生成</span><input type="checkbox" id="newsAuto"><i></i>`;
+  s6.appendChild(newsSw);
+
+  const humanSw = document.createElement('label');
+  humanSw.className = 'switchrow';
+  humanSw.innerHTML = `<span>去 AI 味润色</span><input type="checkbox" id="newsHuman"><i></i>`;
+  s6.appendChild(humanSw);
+
+  const dirRow = document.createElement('div');
+  dirRow.className = 'colorrow';
+  dirRow.innerHTML = `<span style="font-size:10px;color:var(--dim);flex:none">目录</span>`
+    + `<input type="text" id="newsDir" value="${esc(newsCfg.outDir || '')}" placeholder="E:\\News">`;
+  s6.appendChild(dirRow);
+
+  const numRow = document.createElement('div');
+  numRow.className = 'colorrow';
+  numRow.innerHTML = `<span style="font-size:10px;color:var(--dim);flex:none">间隔(h)</span>`
+    + `<input type="text" id="newsGap" value="${Number(newsCfg.minGapHours) || 6}" style="width:52px;flex:none">`
+    + `<span style="font-size:10px;color:var(--dim);flex:none">素材</span>`
+    + `<input type="text" id="newsMax" value="${Number(newsCfg.maxItems) || 20}" style="width:52px;flex:none">`;
+  s6.appendChild(numRow);
+
+  const newsBtns = document.createElement('div');
+  newsBtns.className = 'rowbtns';
+  newsBtns.innerHTML = `<button id="newsNow" class="primary">立即生成</button><button id="newsOpenBtn">打开目录</button>`;
+  s6.appendChild(newsBtns);
+
+  const newsStatus = document.createElement('div');
+  newsStatus.className = 'status';
+  newsStatus.id = 'newsStatus';
+  s6.appendChild(newsStatus);
+  body.appendChild(s6);
+
   /* 其他 */
   const s4 = sec('其他');
   const sw = document.createElement('label');
@@ -415,6 +712,99 @@ function buildSettings(body) {
     status.textContent = '✓ 已保存并生效';
     toast('API 配置已保存');
   };
+
+  /* 趋势 / 简报设置 */
+  const trEnabled = $('#trEnabled');
+  if (trEnabled) {
+    trEnabled.checked = trCfg.enabled !== false;
+    trEnabled.onchange = async (e) => {
+      await fp.setCfg({ trend: { enabled: e.target.checked } });
+      S.cfg = await fp.getCfg();
+    };
+  }
+
+  const trInterval = $('#trInterval');
+  if (trInterval) {
+    trInterval.onchange = async () => {
+      const v = Math.max(5, Math.min(720, parseInt(trInterval.value, 10) || 30));
+      trInterval.value = v;
+      await fp.setCfg({ trend: { intervalMin: v } });
+      S.cfg = await fp.getCfg();
+      toast('采集间隔已保存');
+    };
+  }
+
+  const trNow = $('#trNow');
+  if (trNow) {
+    trNow.onclick = async () => {
+      trNow.disabled = true;
+      trNow.textContent = '采集中…';
+      const r = await fp.trendRefresh();
+      trNow.disabled = false;
+      trNow.textContent = '立即采集';
+      toast(r.ok ? `采集完成，${r.count} 条` : (r.error || '采集失败'), r.ok ? '' : 'err');
+    };
+  }
+
+  const newsAuto = $('#newsAuto');
+  if (newsAuto) {
+    newsAuto.checked = newsCfg.auto !== false;
+    newsAuto.onchange = (e) => saveNews({ auto: e.target.checked });
+  }
+
+  const newsHuman = $('#newsHuman');
+  if (newsHuman) {
+    newsHuman.checked = newsCfg.humanize !== false;
+    newsHuman.onchange = (e) => saveNews({ humanize: e.target.checked });
+  }
+
+  const newsDir = $('#newsDir');
+  if (newsDir) {
+    newsDir.onchange = async (e) => {
+      const v = e.target.value.trim();
+      if (!v) return;
+      await saveNews({ outDir: v });
+      toast('简报目录已保存');
+    };
+  }
+
+  const newsGap = $('#newsGap');
+  if (newsGap) {
+    newsGap.onchange = async (e) => {
+      const v = Math.max(0, Math.min(72, parseFloat(e.target.value) || 6));
+      e.target.value = v;
+      await saveNews({ minGapHours: v });
+    };
+  }
+
+  const newsMax = $('#newsMax');
+  if (newsMax) {
+    newsMax.onchange = async (e) => {
+      const v = Math.max(5, Math.min(60, parseInt(e.target.value, 10) || 20));
+      e.target.value = v;
+      await saveNews({ maxItems: v });
+    };
+  }
+
+  const newsNow = $('#newsNow');
+  if (newsNow) {
+    newsNow.onclick = async () => {
+      const st = $('#newsStatus');
+      newsNow.disabled = true;
+      newsNow.textContent = '生成中…';
+      if (st) { st.className = 'status'; st.textContent = '正在采集并调用模型…'; }
+      const r = await fp.newsBuild({ refresh: true });
+      newsNow.disabled = false;
+      newsNow.textContent = '立即生成';
+      if (st) {
+        st.className = 'status ' + (r.ok ? 'ok' : 'err');
+        st.textContent = r.ok ? `✓ 已保存 ${r.name}.md（${r.chars} 字）` : '✗ ' + (r.error || '生成失败');
+      }
+    };
+  }
+
+  const newsOpenBtn = $('#newsOpenBtn');
+  if (newsOpenBtn) newsOpenBtn.onclick = () => fp.newsOpenDir();
 
   fp.autoStartState().then((on) => { const cb = $('#autoStart'); if (cb) cb.checked = !!on; });
   $('#autoStart').onchange = async (e) => {
@@ -590,6 +980,8 @@ function bind() {
   $('#send').onclick = () => (S.busy ? fp.cancelChat() : sendFromBar());
   $('#btnHist').onclick = () => openPanel('history', $('#btnHist'));
   $('#btnSet').onclick = () => openPanel('settings', $('#btnSet'));
+  $('#btnTrend').onclick = () => openPanel('trend', $('#btnTrend'));
+  $('#btnNews').onclick = () => openPanel('news', $('#btnNews'));
   $('#btnBack').onclick = () => closePanel();
   $('#btnShot').onclick = async () => {
     if (S.mode === 'panel') await closePanel(true);
@@ -678,6 +1070,27 @@ function bind() {
   fp.onError(({ message }) => toast(message, 'err'));
   fp.onToast(({ text, kind }) => toast(text, kind));
   fp.onShotAdded((payload) => { if (payload && payload.url) addAttachment(payload.url); });
+
+  /* 趋势 / 简报事件 */
+  fp.onTrendData(() => {
+    if (S.mode === 'panel' && S.panel === 'trend') buildTrend($('#pbody'));
+  });
+  fp.onTrendStatus((s) => {
+    if (!s) return;
+    if (S.mode === 'panel' && S.panel === 'trend') buildTrend($('#pbody'));
+  });
+  fp.onNewsStatus((s) => {
+    if (!s) return;
+    const phaseChanged = (s.phase || '') !== newsState.phase;
+    newsState.busy = !!s.busy;
+    newsState.phase = s.phase || '';
+    if (s.error) newsState.error = s.error;
+    if (S.mode === 'panel' && S.panel === 'news' && (phaseChanged || !s.busy)) buildNews($('#pbody'));
+  });
+  fp.onNewsDone(() => {
+    newsState.error = '';
+    if (S.mode === 'panel' && S.panel === 'news') buildNews($('#pbody'));
+  });
 }
 
 /* ---------------- 启动 ---------------- */

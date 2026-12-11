@@ -9,6 +9,10 @@ const fs = require('fs');
 const store = require('./src/store');
 const api = require('./src/api');
 const ctx = require('./src/context');
+const { Collector } = require('./src/trend/collector');
+const analyzer = require('./src/trend/analyzer');
+const NetworkMonitor = require('./src/trend/monitor');
+const brief = require('./src/news/brief');
 
 const STRIP_H = 26;   // 主体矩形下方外挂截图按钮的透明带
 const PEEK = 10;      // 收起后露出的宽度
@@ -30,6 +34,16 @@ let holdUntil = 0;
 /** 渲染层上报的运行时状态 */
 const ui = { panelOpen: false, typing: false, panelName: null, attachRect: null, busy: false };
 let attachRect = { x: 0, y: 0, w: 0, h: 0 };
+
+/* 趋势 / 简报 */
+let collector = null;
+let netMonitor = null;
+let trendTimer = null;
+let trendBusy = false;
+let trendCache = { items: [], report: null, at: 0, failed: [] };
+let newsBusy = false;
+let newsAbort = null;
+let readerWin = null;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -248,11 +262,11 @@ function createWindow() {
 function settle() {
   if (!win || win.isDestroyed() || animating) return;
   if (dragging) return;
-  const { W } = metrics();
   const b = win.getBounds();
-  const wantX = edgeX(docking.edge, W, !expanded);
+  // 宽度跟着当前状态走：面板打开时是宽面板，不能按长条宽校正
+  const wantX = edgeX(docking.edge, b.width, !expanded);
   if (Math.abs(b.x - wantX) > 1) {
-    animateTo({ x: wantX, y: b.y, width: W, height: b.height }, 170);
+    animateTo({ x: wantX, y: b.y, width: b.width, height: b.height }, 170);
   }
 }
 
@@ -281,6 +295,7 @@ setInterval(() => {
   }
   if (!lastOutsideSince) lastOutsideSince = Date.now();
   if (ui.typing || ui.busy) return;
+  if (newsBusy) return; // 生成简报期间保持展开
   if (ui.panelOpen) return; // 面板由 blur / 返回键关闭
   if (Date.now() - lastOutsideSince > 800) collapse('watchdog');
 }, 200);
@@ -558,11 +573,181 @@ function buildTray() {
 }
 
 function broadcast(channel, payload) {
-  for (const w of [win, overlay, historyWin]) {
+  for (const w of [win, overlay, historyWin, readerWin]) {
     if (w && !w.isDestroyed() && w.webContents && !w.webContents.isDestroyed()) {
       w.webContents.send(channel, payload);
     }
   }
+}
+
+/* ---------------- 趋势采集 / 新闻简报 ---------------- */
+
+function enabledSources() {
+  const s = (store.readConfig().trend || {}).sources || {};
+  const on = Object.keys(s).filter((k) => s[k]);
+  return on.length ? on : undefined;
+}
+
+async function runTrend(opts = {}) {
+  const force = !!opts.force;
+  const cfg = store.readConfig();
+  if (!force && cfg.trend && cfg.trend.enabled === false) {
+    return { ok: false, error: '趋势采集已关闭' };
+  }
+  if (trendBusy) return { ok: false, error: '正在采集' };
+  if (netMonitor && !netMonitor.isOnline) return { ok: false, error: '当前离线' };
+
+  trendBusy = true;
+  broadcast('trend:status', { busy: true, phase: 'collect' });
+  try {
+    if (!collector) collector = new Collector();
+    const res = await collector.fetchAll(enabledSources());
+    const report = analyzer.buildReport(res.items, 14);
+    trendCache = { items: res.items, report, at: Date.now(), failed: res.failed || [] };
+    store.writeTrend(trendCache);
+    broadcast('trend:data', trendCache);
+    broadcast('trend:status', { busy: false, count: res.items.length, failed: res.failed || [] });
+    console.log('[trend] collected', res.items.length, 'failed', (res.failed || []).length);
+    maybeBuildNews(res.items);
+    return { ok: true, count: res.items.length, failed: res.failed || [] };
+  } catch (e) {
+    console.error('[trend] failed', e);
+    broadcast('trend:status', { busy: false, error: String(e.message || e) });
+    return { ok: false, error: String(e.message || e) };
+  } finally {
+    trendBusy = false;
+  }
+}
+
+async function buildNewsNow(opts = {}) {
+  if (newsBusy) return { ok: false, error: '正在生成' };
+  const cfg = store.readConfig();
+  const n = cfg.news || {};
+  if (!n.outDir) return { ok: false, error: '未设置简报目录' };
+  if (!cfg.api || !cfg.api.baseUrl || !cfg.api.model) return { ok: false, error: '未配置 API' };
+
+  let items = trendCache.items || [];
+  if (opts.refresh || !items.length) {
+    const r = await runTrend({ force: true });
+    if (!r.ok) return r;
+    items = trendCache.items || [];
+  }
+  if (!items.length) return { ok: false, error: '没有采集到素材' };
+
+  newsBusy = true;
+  newsAbort = new AbortController();
+  broadcast('news:status', { busy: true, phase: 'brief' });
+  try {
+    const out = await brief.build({
+      items,
+      conf: cfg.api,
+      outDir: n.outDir,
+      maxItems: n.maxItems || 20,
+      humanize: n.humanize !== false,
+      signal: newsAbort.signal,
+      onStep: (phase) => {
+        broadcast('news:status', { busy: true, phase });
+        holdUntil = Date.now() + 4000;
+      },
+    });
+    broadcast('news:done', out);
+    broadcast('news:status', { busy: false, last: out });
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('ui:toast', `简报已存到 News：${path.basename(out.file)}`);
+    }
+    holdUntil = Date.now() + 3000;
+    console.log('[news] saved', out.file, out.chars, 'chars');
+    return { ok: true, ...out };
+  } catch (e) {
+    if (newsAbort && newsAbort.signal.aborted) {
+      broadcast('news:status', { busy: false, error: '已取消' });
+      return { ok: false, error: '已取消' };
+    }
+    console.error('[news] failed', e);
+    broadcast('news:status', { busy: false, error: String(e.message || e) });
+    return { ok: false, error: String(e.message || e) };
+  } finally {
+    newsBusy = false;
+    newsAbort = null;
+  }
+}
+
+/** 联网采集后按间隔判断是否自动生成，不阻塞采集返回 */
+function maybeBuildNews(items) {
+  const cfg = store.readConfig();
+  const n = cfg.news || {};
+  if (!n.auto) return;
+  if (newsBusy) return;
+  if (!n.outDir) return;
+  if (!cfg.api || !cfg.api.baseUrl || !cfg.api.model) return;
+  if (!items || items.length < 3) return;
+  if (!brief.shouldBuild(n.outDir, n.minGapHours || 6)) return;
+  setTimeout(() => { buildNewsNow().catch(() => {}); }, 1500);
+}
+
+function startTrendLoop() {
+  if (!netMonitor) {
+    netMonitor = new NetworkMonitor({ interval: 15000 });
+    netMonitor.on('online', () => {
+      broadcast('trend:status', { online: true });
+      runTrend({ force: true });
+    });
+    netMonitor.on('offline', () => broadcast('trend:status', { online: false }));
+    netMonitor.start();
+  }
+  if (trendTimer) clearInterval(trendTimer);
+  const cfg = store.readConfig();
+  const min = Math.max(5, (cfg.trend && cfg.trend.intervalMin) || 30);
+  trendTimer = setInterval(() => {
+    if (netMonitor && netMonitor.isOnline) runTrend();
+  }, min * 60 * 1000);
+
+  const cached = store.readTrend();
+  if (cached && cached.items && cached.items.length) {
+    trendCache = { ...cached, failed: cached.failed || [] };
+    broadcast('trend:data', trendCache);
+  }
+  setTimeout(() => { if (netMonitor && netMonitor.isOnline) runTrend({ force: true }); }, 6000);
+}
+
+function openReader(payload) {
+  const url = `file://${path.join(__dirname, 'renderer', 'reader.html').replace(/\\/g, '/')}`;
+  if (readerWin && !readerWin.isDestroyed()) {
+    readerWin.loadURL(url);
+    readerWin.once('ready-to-show', () => readerWin.show());
+  } else {
+    readerWin = new BrowserWindow({
+      width: 880,
+      height: 660,
+      minWidth: 520,
+      minHeight: 420,
+      show: false,
+      frame: false,
+      backgroundColor: '#070a0f',
+      title: 'FloatPad · 阅读',
+      icon: path.join(__dirname, 'assets', 'icon.ico'),
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    readerWin.loadURL(url);
+    readerWin.once('ready-to-show', () => readerWin.show());
+    readerWin.on('closed', () => { readerWin = null; });
+    readerWin.webContents.setWindowOpenHandler(({ url: u }) => {
+      if (/^https?:/i.test(u)) shell.openExternal(u);
+      return { action: 'deny' };
+    });
+  }
+  const send = () => {
+    if (readerWin && !readerWin.isDestroyed()) {
+      readerWin.webContents.send('reader:data', payload || {});
+    }
+  };
+  if (readerWin.webContents.isLoading()) readerWin.webContents.once('did-finish-load', send);
+  else send();
+  return true;
 }
 
 /* ---------------- IPC ---------------- */
@@ -704,6 +889,49 @@ function registerIpc() {
   });
 
   ipcMain.handle('hist:open', () => { openHistory(); return true; });
+
+  /* ---------- 趋势 ---------- */
+  ipcMain.handle('trend:get', () => trendCache);
+  ipcMain.handle('trend:refresh', () => runTrend({ force: true }));
+  ipcMain.handle('trend:status', () => ({
+    online: !!(netMonitor && netMonitor.isOnline),
+    busy: trendBusy,
+    at: trendCache.at,
+  }));
+  ipcMain.handle('trend:open-item', (e, url) => {
+    if (/^https?:/i.test(String(url || ''))) shell.openExternal(url);
+    return true;
+  });
+
+  /* ---------- 简报 ---------- */
+  ipcMain.handle('news:list', () => {
+    const n = store.readConfig().news || {};
+    return { dir: n.outDir, items: brief.list(n.outDir) };
+  });
+  ipcMain.handle('news:read', (e, file) => {
+    const n = store.readConfig().news || {};
+    return brief.read(n.outDir, file);
+  });
+  ipcMain.handle('news:build', (e, opts) => buildNewsNow(opts || {}));
+  ipcMain.handle('news:cancel', () => {
+    if (newsAbort) newsAbort.abort();
+    return true;
+  });
+  ipcMain.handle('news:open-dir', async () => {
+    const n = store.readConfig().news || {};
+    if (!n.outDir) return false;
+    fs.mkdirSync(n.outDir, { recursive: true });
+    await shell.openPath(n.outDir);
+    return true;
+  });
+  ipcMain.handle('news:open-file', async (e, file) => {
+    const n = store.readConfig().news || {};
+    const full = path.join(n.outDir || '', path.basename(String(file || '')));
+    await shell.openPath(full);
+    return true;
+  });
+  ipcMain.handle('reader:open', (e, payload) => openReader(payload));
+
   ipcMain.handle('hist:save-html', async () => {
     const all = store.listAll();
     const target = path.join(app.getPath('desktop'), `FloatPad-历史记录-${store.dateKey()}.html`);
@@ -777,14 +1005,21 @@ if (!gotLock) {
       globalShortcut.register('Alt+Shift+E', () => { if (expanded) collapse(); else expand(); });
     } catch (_) {}
 
+    startTrendLoop();
+
     screen.on('display-metrics-changed', () => {
       if (!win || win.isDestroyed()) return;
-      const b = baseBounds();
+      const b = win.getBounds();
       const x = edgeX(docking.edge, b.width, !expanded);
-      win.setBounds({ x, y: clampY(win.getBounds().y, b.height), width: b.width, height: expanded ? win.getBounds().height : b.height });
+      win.setBounds({ x, y: clampY(b.y, b.height), width: b.width, height: expanded ? b.height : baseHeight() });
     });
   });
 
   app.on('window-all-closed', (e) => { /* 常驻托盘，不退出 */ });
-  app.on('before-quit', () => { quitting = true; });
+  app.on('before-quit', () => {
+    quitting = true;
+    if (trendTimer) clearInterval(trendTimer);
+    if (netMonitor) netMonitor.stop();
+    if (newsAbort) newsAbort.abort();
+  });
 }

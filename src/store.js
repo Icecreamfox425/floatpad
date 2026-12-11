@@ -27,6 +27,21 @@ const DEFAULTS = {
   size: { w: 8, h: 16 }, // 屏宽/8 = 长，屏高/16 = 宽
   dock: { edge: 'right', ratio: 0.4 }, // 停靠边 + 沿屏高度位置（0=顶 1=底）
   contextChars: 6000,
+  trend: {
+    enabled: true,
+    intervalMin: 30,
+    sources: {
+      github: true, hackernews: true, arxiv: true,
+      juejin: true, csdn: false, infoq: false, reddit: false,
+    },
+  },
+  news: {
+    auto: true,
+    outDir: 'E:\\News',
+    maxItems: 20,
+    minGapHours: 6,
+    humanize: true,
+  },
 };
 
 let cfg = null;
@@ -150,7 +165,29 @@ function listIndex() {
   });
 }
 
+/* ---------------- trend cache ---------------- */
+
+function trendFile() { return path.join(ROOT, 'trend.json'); }
+
+function readTrend() {
+  try {
+    return JSON.parse(fs.readFileSync(trendFile(), 'utf8'));
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeTrend(data) {
+  try {
+    fs.writeFileSync(trendFile(), JSON.stringify(data), 'utf8');
+  } catch (e) {
+    console.error('writeTrend failed', e);
+  }
+  return data;
+}
+
 module.exports = {
   init, readConfig, saveConfig, DEFAULTS,
   dateKey, nowISO, readDay, writeDay, appendRecord, updateRecord, listAll, listIndex,
+  readTrend, writeTrend,
 };

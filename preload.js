@@ -61,6 +61,28 @@ contextBridge.exposeInMainWorld('fp', {
   ovCancel: () => ipcRenderer.send('ov:cancel'),
   ovFlyDone: () => ipcRenderer.send('ov:fly-done'),
 
+  /* 趋势 */
+  trendGet: () => ipcRenderer.invoke('trend:get'),
+  trendRefresh: () => ipcRenderer.invoke('trend:refresh'),
+  trendStatus: () => ipcRenderer.invoke('trend:status'),
+  openItem: (url) => ipcRenderer.invoke('trend:open-item', url),
+  onTrendData: (fn) => on('trend:data', fn),
+  onTrendStatus: (fn) => on('trend:status', fn),
+
+  /* 简报 */
+  newsList: () => ipcRenderer.invoke('news:list'),
+  newsRead: (file) => ipcRenderer.invoke('news:read', file),
+  newsBuild: (opts) => ipcRenderer.invoke('news:build', opts),
+  newsCancel: () => ipcRenderer.invoke('news:cancel'),
+  newsOpenDir: () => ipcRenderer.invoke('news:open-dir'),
+  newsOpenFile: (file) => ipcRenderer.invoke('news:open-file', file),
+  onNewsStatus: (fn) => on('news:status', fn),
+  onNewsDone: (fn) => on('news:done', fn),
+
+  /* 阅读窗 */
+  readerOpen: (payload) => ipcRenderer.invoke('reader:open', payload),
+  onReaderData: (fn) => on('reader:data', fn),
+
   /* 系统 */
   quit: () => ipcRenderer.invoke('app:quit'),
   setAutoStart: (v) => ipcRenderer.invoke('app:autostart', v),

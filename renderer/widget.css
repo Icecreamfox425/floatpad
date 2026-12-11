@@ -188,18 +188,19 @@ textarea::-webkit-scrollbar-thumb { background: var(--edge); border-radius: 3px;
 .ibtn:active { transform: scale(.94); }
 
 /* 截图按钮：主体矩形外侧 */
-.shotbar { position: relative; z-index: 29; height: 26px; padding-left: 10px; display: flex; align-items: flex-start; transition: opacity .2s; }
+/* 工具带：主体矩形外侧，截图 / 趋势 / 简报 */
+.shotbar { position: relative; z-index: 29; height: 26px; padding-left: 10px; display: flex; align-items: flex-start; gap: 5px; transition: opacity .2s; }
 .shot {
-  margin-top: 4px; height: 20px; padding: 0 7px 0 6px;
-  display: inline-flex; align-items: center; gap: 4px;
+  margin-top: 4px; height: 20px; padding: 0 6px 0 5px;
+  display: inline-flex; align-items: center; gap: 3px;
   border: 1px solid var(--edge); border-top: none;
   border-radius: 0 0 var(--r2) var(--r2);
   background: linear-gradient(180deg, #0d131d, #080b11);
-  color: var(--dim); font-size: 9.5px; letter-spacing: .6px; cursor: pointer;
+  color: var(--dim); font-size: 9px; letter-spacing: .3px; cursor: pointer;
   box-shadow: 0 6px 14px rgba(0, 0, 0, .4), inset 0 -1px 0 rgba(255, 255, 255, .05);
   transition: color .2s, box-shadow .26s, border-color .24s, background .24s, transform .2s;
 }
-.shot svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.shot svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .shot:hover {
   color: #fff; border-color: var(--rimw);
   background: color-mix(in oklab, var(--accent) 18%, #080b11);
@@ -507,3 +508,121 @@ body[data-dock="left"] .handle {
 body[data-dock="left"].collapsed .handle { transform: translateY(-50%) translateX(0); }
 body[data-dock="left"] .topline { transform-origin: left center; }
 body[data-dock="left"] .shotbar { padding-left: 0; padding-right: 10px; justify-content: flex-end; }
+
+/* ---------- 趋势 / 简报面板（宽 380） ---------- */
+.wp-head {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 9.5px; letter-spacing: .5px; color: var(--dim);
+  padding: 0 2px 6px;
+}
+.wp-head .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--dim); flex: none; }
+.wp-head .dot.on { background: #4ade80; box-shadow: 0 0 8px #4ade80; }
+.wp-head em { font-style: normal; color: color-mix(in oklab, var(--accent) 72%, #fff); }
+.wp-head .grow { flex: 1; }
+.wp-mini {
+  height: 20px; padding: 0 7px; font-size: 9px; letter-spacing: .4px;
+  border: 1px solid var(--edge); border-radius: var(--r2);
+  background: transparent; color: var(--dim); cursor: pointer;
+  transition: color .2s, border-color .22s, box-shadow .26s;
+}
+.wp-mini:hover { color: #fff; border-color: var(--rimw); box-shadow: 0 0 10px 1px var(--glowc); }
+.wp-mini:disabled { opacity: .45; pointer-events: none; }
+
+.chips-row { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 7px; }
+.chip-src {
+  padding: 2px 7px; font-size: 9px; letter-spacing: .3px; border-radius: 999px;
+  border: 1px solid var(--edge); color: var(--dim); cursor: pointer; background: transparent;
+  transition: color .18s, border-color .2s, background .2s;
+}
+.chip-src:hover { color: #fff; border-color: var(--rimw); }
+.chip-src.on {
+  color: #04121a; font-weight: 600;
+  background: var(--accent); border-color: var(--accent);
+  box-shadow: 0 0 10px 1px var(--glowc);
+}
+
+/* 热词条形 */
+.tkw { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 9px; }
+.tkw-row { display: flex; align-items: center; gap: 6px; font-size: 10px; }
+.tkw-name {
+  width: 78px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--txt);
+}
+.tkw-bar { flex: 1; height: 4px; background: rgba(255, 255, 255, .07); border-radius: 2px; overflow: hidden; }
+.tkw-bar i {
+  display: block; height: 100%; border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent), color-mix(in oklab, var(--accent) 35%, transparent));
+  box-shadow: 0 0 8px var(--glowc);
+  animation: barIn .5s cubic-bezier(.2,.9,.2,1) both;
+  transform-origin: left center;
+}
+@keyframes barIn { from { transform: scaleX(0); opacity: .2; } to { transform: none; opacity: 1; } }
+.tkw-n { width: 20px; flex: none; text-align: right; font-size: 9px; color: var(--dim); }
+
+/* 条目列表 */
+.tlist { display: flex; flex-direction: column; gap: 1px; }
+.trow, .nrow {
+  position: relative; display: flex; gap: 7px;
+  padding: 6px 6px 6px 4px; border-radius: var(--r2);
+  border: 1px solid transparent; cursor: pointer; overflow: hidden;
+  transition: background .18s, border-color .22s;
+}
+.trow:hover, .nrow:hover {
+  background: color-mix(in oklab, var(--accent) 8%, transparent);
+  border-color: color-mix(in oklab, var(--accent) 24%, transparent);
+}
+.trow .mark, .nrow .mark {
+  flex: none; width: 6px; height: 6px; margin-top: 6px;
+  border: 1px solid var(--accent); background: transparent;
+  transition: transform .4s cubic-bezier(.2,.9,.2,1), background .3s, box-shadow .3s;
+}
+.trow:hover .mark, .nrow:hover .mark { transform: rotate(45deg) scale(1.3); background: var(--accent); box-shadow: 0 0 8px var(--glowc); }
+.trow .tbody, .nrow .tbody { min-width: 0; flex: 1; }
+.trow .tmeta, .nrow .tmeta {
+  display: flex; align-items: center; gap: 5px;
+  font-size: 8.5px; letter-spacing: .4px; color: var(--dim);
+}
+.trow .tmeta b, .nrow .tmeta b {
+  font-weight: 500; color: color-mix(in oklab, var(--accent) 62%, #cfe6ff);
+  letter-spacing: .2px;
+}
+.trow .ttitle {
+  font-size: 11px; line-height: 15px; color: var(--txt); margin-top: 2px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  word-break: break-word;
+}
+.nrow .ntitle { font-size: 11.5px; line-height: 16px; color: var(--txt); margin-top: 1px; }
+.nrow .nsub { font-size: 9px; color: var(--dim); margin-top: 2px; }
+
+/* 简报动作区 */
+.news-act { display: flex; gap: 5px; margin: 2px 0 8px; }
+.news-act button {
+  flex: 1; height: 27px; font-size: 10px; letter-spacing: .5px;
+  border: 1px solid var(--edge); border-radius: var(--r2);
+  background: rgba(0, 0, 0, .3); color: var(--txt); cursor: pointer;
+  transition: color .2s, border-color .22s, box-shadow .26s, background .2s;
+}
+.news-act button:hover { border-color: var(--rimw); box-shadow: 0 0 10px 1px var(--glowc); }
+.news-act button.primary {
+  color: #04121a; font-weight: 600; border-color: var(--accent);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 92%, #fff), var(--accent));
+  box-shadow: 0 0 12px 1px var(--glowc);
+}
+.news-act button.busy {
+  color: #ffb3b3; border-color: rgba(255, 107, 107, .6);
+  background: rgba(255, 107, 107, .1); box-shadow: 0 0 10px rgba(255, 107, 107, .3);
+}
+.note { font-size: 9px; line-height: 14px; color: var(--dim); padding: 2px 2px 6px; word-break: break-all; }
+.note.err { color: #ff9c9c; }
+
+/* 载入骨架 */
+.skel { display: flex; flex-direction: column; gap: 7px; padding: 6px 2px; }
+.skel i {
+  display: block; height: 10px; border-radius: 3px;
+  background: linear-gradient(90deg, rgba(255,255,255,.05), rgba(255,255,255,.11), rgba(255,255,255,.05));
+  background-size: 220% 100%;
+  animation: skel 1.4s linear infinite;
+}
+.skel i:nth-child(2) { width: 76%; }
+.skel i:nth-child(3) { width: 54%; }
+@keyframes skel { from { background-position: 120% 0; } to { background-position: -120% 0; } }

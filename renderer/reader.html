@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>FloatPad · 阅读</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --accent: #5ad2ff;
+    --txt: #e8f2ff;
+    --dim: #8fa2b8;
+    --edge: color-mix(in oklab, var(--accent) 26%, rgba(255,255,255,.14));
+    --glowc: color-mix(in oklab, var(--accent) 62%, transparent);
+    --r: 14px;
+    --r2: 9px;
+  }
+  body[data-border="square"] { --r: 3px; --r2: 3px; }
+
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: transparent; color: var(--txt);
+    font-family: "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none;
+  }
+
+  .wrap {
+    height: 100%; display: flex; flex-direction: column;
+    background:
+      radial-gradient(120% 90% at 100% 0%, color-mix(in oklab, var(--accent) 14%, transparent), transparent 58%),
+      linear-gradient(180deg, #0d1320, #070a10);
+    border: 1px solid var(--edge);
+    border-radius: var(--r);
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.06);
+  }
+
+  header {
+    flex: none; height: 44px; display: flex; align-items: center; gap: 8px;
+    padding: 0 10px 0 14px;
+    border-bottom: 1px solid color-mix(in oklab, var(--accent) 16%, transparent);
+    -webkit-app-region: drag;
+  }
+  header .dot {
+    width: 7px; height: 7px; border: 1px solid var(--accent);
+    transform: rotate(45deg); background: color-mix(in oklab, var(--accent) 40%, transparent);
+    box-shadow: 0 0 10px var(--glowc);
+  }
+  header .ttl {
+    font-size: 12px; letter-spacing: 1.4px;
+    color: color-mix(in oklab, var(--accent) 78%, #fff);
+  }
+  header .meta { font-size: 9.5px; letter-spacing: .5px; color: var(--dim); }
+  header .grow { flex: 1; }
+  header button {
+    -webkit-app-region: no-drag;
+    width: 24px; height: 24px; display: grid; place-items: center;
+    border: 1px solid transparent; border-radius: var(--r2);
+    background: transparent; color: var(--dim); cursor: pointer;
+    font-size: 13px; line-height: 1;
+    transition: color .2s, border-color .22s, box-shadow .26s, background .2s;
+  }
+  header button:hover {
+    color: #fff; border-color: rgba(255,255,255,.72);
+    background: color-mix(in oklab, var(--accent) 14%, transparent);
+    box-shadow: 0 0 10px 1px var(--glowc);
+  }
+  header button svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+  main {
+    flex: 1; min-height: 0; overflow-y: auto;
+    padding: 26px 40px 60px;
+    -webkit-user-select: text; user-select: text;
+    scrollbar-width: thin;
+  }
+  main::-webkit-scrollbar { width: 6px; }
+  main::-webkit-scrollbar-thumb { background: color-mix(in oklab, var(--accent) 35%, transparent); border-radius: 3px; }
+  main::-webkit-scrollbar-track { background: transparent; }
+
+  .doc { max-width: 720px; margin: 0 auto; }
+
+  h1 {
+    font-size: 22px; line-height: 1.4; font-weight: 600; letter-spacing: .3px;
+    margin: 0 0 6px; padding-bottom: 14px;
+    border-bottom: 1px solid color-mix(in oklab, var(--accent) 18%, transparent);
+  }
+  h1::after {
+    content: ""; display: block; width: 40px; height: 2px; margin-top: 12px;
+    background: var(--accent); box-shadow: 0 0 12px var(--glowc);
+  }
+  h2 {
+    position: relative; font-size: 14px; font-weight: 600; letter-spacing: .6px;
+    margin: 30px 0 10px; padding-left: 14px;
+    color: color-mix(in oklab, var(--accent) 82%, #fff);
+  }
+  h2::before {
+    content: ""; position: absolute; left: 0; top: 5px; width: 7px; height: 7px;
+    border: 1px solid var(--accent); transform: rotate(45deg);
+    background: color-mix(in oklab, var(--accent) 30%, transparent);
+  }
+  h3 { font-size: 12.5px; margin: 20px 0 8px; color: var(--txt); letter-spacing: .4px; }
+
+  p { margin: 10px 0; font-size: 13px; line-height: 1.9; color: color-mix(in oklab, var(--txt) 94%, transparent); }
+  ul { margin: 8px 0 8px; padding-left: 18px; }
+  li { font-size: 13px; line-height: 1.9; margin: 4px 0; }
+  li::marker { color: var(--accent); }
+  b { color: #fff; font-weight: 600; }
+  a { color: var(--accent); text-decoration: none; border-bottom: 1px dashed color-mix(in oklab, var(--accent) 45%, transparent); }
+  a:hover { border-bottom-style: solid; text-shadow: 0 0 10px var(--glowc); }
+  code {
+    font-family: "Cascadia Code", Consolas, monospace; font-size: 11.5px;
+    padding: 1px 5px; border-radius: 4px;
+    background: rgba(255,255,255,.06);
+    border: 1px solid rgba(255,255,255,.08);
+    color: color-mix(in oklab, var(--accent) 70%, #fff);
+  }
+  pre {
+    margin: 12px 0; padding: 12px 14px; overflow-x: auto;
+    border: 1px solid var(--edge); border-radius: var(--r2);
+    background: rgba(0,0,0,.35);
+  }
+  pre code { border: 0; background: none; padding: 0; color: var(--txt); font-size: 11.5px; line-height: 1.7; }
+  blockquote {
+    margin: 14px 0; padding: 4px 0 4px 14px;
+    border-left: 2px solid var(--accent);
+    color: color-mix(in oklab, var(--dim) 92%, #fff);
+    font-size: 12.5px;
+  }
+  hr { border: 0; height: 1px; margin: 22px 0; background: linear-gradient(90deg, transparent, var(--edge), transparent); }
+
+  .empty, .loading {
+    display: grid; place-items: center; height: 100%;
+    font-size: 12px; color: var(--dim); letter-spacing: .6px;
+  }
+  .skeleton { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .skeleton i {
+    display: block; height: 12px; border-radius: 4px;
+    background: linear-gradient(90deg, rgba(255,255,255,.05), rgba(255,255,255,.11), rgba(255,255,255,.05));
+    background-size: 220% 100%;
+    animation: skel 1.4s linear infinite;
+  }
+  .skeleton i:nth-child(2) { width: 86%; }
+  .skeleton i:nth-child(3) { width: 64%; }
+  .skeleton i:nth-child(4) { width: 74%; }
+  @keyframes skel { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 8px);
+    padding: 7px 14px; border-radius: 8px; font-size: 11px;
+    background: rgba(10,14,20,.96); border: 1px solid var(--edge); color: var(--txt);
+    opacity: 0; pointer-events: none; transition: .24s;
+  }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="dot"></span>
+    <span class="ttl" id="ttl">阅读</span>
+    <span class="meta" id="meta"></span>
+    <span class="grow"></span>
+    <button id="btnFile" title="在文件夹中显示">
+      <svg viewBox="0 0 24 24"><path d="M4 7.5h5l1.6 2H20v9.5H4z"/></svg>
+    </button>
+    <button id="btnClose" title="关闭">
+      <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>
+    </button>
+  </header>
+  <main id="body">
+    <div class="loading">正在打开…</div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
+  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+));
+
+function inline(s) {
+  let t = esc(s);
+  t = t.replace(/`([^`]+)`/g, '<code>$1</code>');
+  t = t.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>');
+  t = t.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2">$2</a>');
+  return t;
+}
+
+/** 轻量 Markdown：标题/列表/引用/代码块/粗体/链接，够读简报 */
+function md2html(src) {
+  const text = String(src || '').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
+  const lines = text.split(/\r?\n/);
+  let html = '';
+  let inList = false;
+  let inCode = false;
+  let para = [];
+
+  const flushPara = () => {
+    if (para.length) {
+      html += `<p>${inline(para.join(' '))}</p>`;
+      para = [];
+    }
+  };
+  const closeList = () => {
+    if (inList) { html += '</ul>'; inList = false; }
+  };
+
+  for (const raw of lines) {
+    const line = raw.replace(/\s+$/, '');
+    if (/^\s*```/.test(line)) {
+      flushPara(); closeList();
+      if (inCode) { html += '</code></pre>'; inCode = false; }
+      else { html += '<pre><code>'; inCode = true; }
+      continue;
+    }
+    if (inCode) { html += esc(line) + '\n'; continue; }
+    if (!line.trim()) { flushPara(); closeList(); continue; }
+
+    let m;
+    if ((m = line.match(/^(#{1,3})\s+(.*)$/))) {
+      flushPara(); closeList();
+      const lv = m[1].length;
+      html += `<h${lv}>${inline(m[2])}</h${lv}>`;
+      continue;
+    }
+    if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) {
+      flushPara(); closeList();
+      html += '<hr>';
+      continue;
+    }
+    if ((m = line.match(/^\s*[-*]\s+(.*)$/))) {
+      flushPara();
+      if (!inList) { html += '<ul>'; inList = true; }
+      html += `<li>${inline(m[1])}</li>`;
+      continue;
+    }
+    if ((m = line.match(/^>\s?(.*)$/))) {
+      flushPara(); closeList();
+      html += `<blockquote>${inline(m[1])}</blockquote>`;
+      continue;
+    }
+    para.push(line.trim());
+  }
+  flushPara(); closeList();
+  if (inCode) html += '</code></pre>';
+  return html;
+}
+
+let current = null;
+
+function toast(text) {
+  const t = $('#toast');
+  t.textContent = text;
+  t.className = 'toast on';
+  setTimeout(() => { t.className = 'toast'; }, 2200);
+}
+
+async function show(payload) {
+  current = payload || {};
+  const body = $('#body');
+  $('#ttl').textContent = current.kind === 'trend' ? 'AI 趋势' : 'AI 简报';
+
+  let md = '';
+  if (current.kind === 'news' && current.file) {
+    try {
+      md = await window.fp.newsRead(current.file);
+    } catch (e) {
+      body.innerHTML = `<div class="empty">读不到这个文件：${esc(e && e.message || e)}</div>`;
+      return;
+    }
+    $('#meta').textContent = current.file.replace(/\.md$/, '').replace('_', ' ');
+    $('#btnFile').style.display = '';
+  } else if (current.kind === 'text' && current.text) {
+    md = current.text;
+    $('#meta').textContent = current.title || '';
+    $('#btnFile').style.display = 'none';
+  } else {
+    body.innerHTML = '<div class="empty">没有可显示的内容。</div>';
+    return;
+  }
+
+  body.innerHTML = '<div class="skeleton"><i></i><i></i><i></i><i></i></div>';
+  await new Promise((r) => setTimeout(r, 90));
+  body.innerHTML = `<div class="doc">${md2html(md)}</div>`;
+  body.scrollTop = 0;
+
+  body.querySelectorAll('a').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      const href = a.getAttribute('href');
+      if (href) window.fp.openItem(href);
+    });
+  });
+}
+
+window.fp.onReaderData((payload) => show(payload));
+
+$('#btnClose').onclick = () => window.close();
+$('#btnFile').onclick = () => {
+  if (current && current.file) window.fp.newsOpenFile(current.file);
+};
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') window.close();
+});
+
+(async function init() {
+  try {
+    const cfg = await window.fp.getCfg();
+    if (cfg && cfg.accent) document.documentElement.style.setProperty('--accent', cfg.accent);
+    document.body.dataset.border = cfg && cfg.borderStyle === 'square' ? 'square' : 'smooth';
+  } catch (_) {}
+  // 主进程可能在 did-finish-load 前就发了数据，这里补一次兜底
+  setTimeout(() => {
+    if (!current) {
+      const q = new URLSearchParams(location.search);
+      if (q.get('kind') === 'news' && q.get('file')) {
+        show({ kind: 'news', file: q.get('file') });
+      }
+    }
+  }, 260);
+})();
+</script>
+</body>
+</html>

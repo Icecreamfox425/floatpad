@@ -5,6 +5,9 @@ import path from 'node:path';
 const OUT = 'dist';
 const NAME = 'FloatPad';
 
+// 离线/内网构建：把 electron-v41.7.1-win32-x64.zip 放在指定目录，用 FP_ELECTRON_ZIP 指过去
+const zipDir = process.env.FP_ELECTRON_ZIP || null;
+
 const paths = await packager({
   dir: process.cwd(),
   out: OUT,
@@ -15,9 +18,10 @@ const paths = await packager({
   asar: true,
   overwrite: true,
   prune: true,
-  appVersion: '1.0.0',
-  buildVersion: '1.0.0',
+  appVersion: '2.0.0',
+  buildVersion: '2.0.0',
   appCopyright: 'Copyright © 2026',
+  ...(zipDir ? { electronZipDir: path.resolve(zipDir) } : {}),
   ignore: [
     /^\/dist($|\/)/,
     /^\/tools($|\/)/,
