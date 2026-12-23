@@ -1,7 +1,7 @@
 'use strict';
 /**
  * 简报生成：选材 → 生成 → 去 AI 味润色 → 落盘
- * 输出目录由配置决定（默认 E:\News），文件名 YYYY-MM-DD_HHmm.md
+ * 输出目录由配置决定（首次生成时由用户选择），文件名 YYYY-MM-DD_HHmm.md
  */
 const fs = require('fs');
 const path = require('path');

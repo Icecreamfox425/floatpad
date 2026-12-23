@@ -614,6 +614,20 @@ body[data-dock="left"] .shotbar { padding-left: 0; padding-right: 10px; justify-
 }
 .note { font-size: 9px; line-height: 14px; color: var(--dim); padding: 2px 2px 6px; word-break: break-all; }
 .note.err { color: #ff9c9c; }
+.note.dir-note { display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap; }
+.note.dir-note .dir-edit {
+  flex: none; opacity: .5; cursor: pointer; white-space: nowrap;
+  color: var(--dim); text-decoration: underline dotted;
+  transition: opacity .2s, color .2s;
+}
+.note.dir-note .dir-edit:hover { opacity: 1; color: var(--accent); }
+button.mini {
+  flex: none; height: 26px; padding: 0 8px; font-size: 9.5px;
+  border: 1px solid var(--edge); border-radius: var(--r2);
+  background: rgba(0, 0, 0, .3); color: var(--txt); cursor: pointer;
+  transition: border-color .22s, box-shadow .26s, color .2s;
+}
+button.mini:hover { border-color: var(--rimw); box-shadow: 0 0 10px 1px var(--glowc); }
 
 /* 载入骨架 */
 .skel { display: flex; flex-direction: column; gap: 7px; padding: 6px 2px; }

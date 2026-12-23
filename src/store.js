@@ -37,7 +37,7 @@ const DEFAULTS = {
   },
   news: {
     auto: true,
-    outDir: 'E:\\News',
+    outDir: '', // 首次生成简报时由用户选择，之后可在简报面板或设置里更改
     maxItems: 20,
     minGapHours: 6,
     humanize: true,

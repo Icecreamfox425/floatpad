@@ -74,6 +74,7 @@ contextBridge.exposeInMainWorld('fp', {
   newsRead: (file) => ipcRenderer.invoke('news:read', file),
   newsBuild: (opts) => ipcRenderer.invoke('news:build', opts),
   newsCancel: () => ipcRenderer.invoke('news:cancel'),
+  newsPickDir: () => ipcRenderer.invoke('news:pick-dir'),
   newsOpenDir: () => ipcRenderer.invoke('news:open-dir'),
   newsOpenFile: (file) => ipcRenderer.invoke('news:open-file', file),
   onNewsStatus: (fn) => on('news:status', fn),

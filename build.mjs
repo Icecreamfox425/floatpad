@@ -18,8 +18,8 @@ const paths = await packager({
   asar: true,
   overwrite: true,
   prune: true,
-  appVersion: '2.0.0',
-  buildVersion: '2.0.0',
+  appVersion: '2.1.0',
+  buildVersion: '2.1.0',
   appCopyright: 'Copyright © 2026',
   ...(zipDir ? { electronZipDir: path.resolve(zipDir) } : {}),
   ignore: [

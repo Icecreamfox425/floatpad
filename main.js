@@ -3,7 +3,7 @@
  * FloatPad 主进程
  * 贴边悬浮窗 / 悬浮唤起 / 面板尺寸 / 截图浮层 / 历史页 / API 流式对话
  */
-const { app, BrowserWindow, ipcMain, screen, desktopCapturer, Tray, Menu, nativeImage, globalShortcut, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, desktopCapturer, Tray, Menu, nativeImage, globalShortcut, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const store = require('./src/store');
@@ -44,6 +44,7 @@ let trendBusy = false;
 let trendCache = { items: [], report: null, at: 0, failed: [] };
 let newsBusy = false;
 let newsAbort = null;
+let pickingDir = false;
 let readerWin = null;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -236,6 +237,7 @@ function createWindow() {
 
   win.on('blur', () => {
     console.log('[blur] panel=', ui.panelOpen, 'typing=', ui.typing, 'guard=', suppressBlur - Date.now());
+    if (pickingDir) return;
     if (Date.now() < suppressBlur) return;
     if (ui.busy) return; // 请求进行中不自动收起
     ui.typing = false;
@@ -276,6 +278,7 @@ setInterval(() => {
   if (!win || win.isDestroyed()) return;
   if (!dragging) settle();
   if (busyShot) return;
+  if (pickingDir) return;            // 选择目录对话框打开期间不自动收起
   if (dragging) return;              // 拖拽期间不自动收起
   if (Date.now() < holdUntil) return; // 截图落袋后短暂保持展开，让用户看到附件
   if (animating) return;
@@ -620,12 +623,52 @@ async function runTrend(opts = {}) {
   }
 }
 
+/** 让用户选简报存放目录；取消返回 ''，选定后写入配置 */
+async function pickNewsDir() {
+  if (pickingDir) return '';
+  const cur = (store.readConfig().news || {}).outDir || '';
+  const defaultPath = (cur && fs.existsSync(cur)) ? cur : app.getPath('documents');
+  const opts = {
+    title: '选择简报保存目录',
+    defaultPath,
+    buttonLabel: '选为简报目录',
+    properties: ['openDirectory', 'createDirectory'],
+  };
+  pickingDir = true;
+  try {
+    const res = (win && !win.isDestroyed())
+      ? await dialog.showOpenDialog(win, opts)
+      : await dialog.showOpenDialog(opts);
+    if (res.canceled || !res.filePaths || !res.filePaths[0]) return '';
+    const dir = path.resolve(res.filePaths[0]);
+    const n = Object.assign({}, store.readConfig().news || {}, { outDir: dir });
+    const c = store.saveConfig({ news: n });
+    broadcast('cfg:changed', c);
+    console.log('[news] outDir picked', dir);
+    return dir;
+  } catch (e) {
+    console.error('[news] pick dir failed', e);
+    return '';
+  } finally {
+    pickingDir = false;
+    suppressBlur = Date.now() + 500;
+    if (win && !win.isDestroyed()) {
+      try { win.focus(); } catch (_) {}
+    }
+  }
+}
+
 async function buildNewsNow(opts = {}) {
   if (newsBusy) return { ok: false, error: '正在生成' };
   const cfg = store.readConfig();
   const n = cfg.news || {};
-  if (!n.outDir) return { ok: false, error: '未设置简报目录' };
   if (!cfg.api || !cfg.api.baseUrl || !cfg.api.model) return { ok: false, error: '未配置 API' };
+  if (!n.outDir) {
+    // 第一次生成：先让用户选好简报目录
+    const dir = await pickNewsDir();
+    if (!dir) return { ok: false, canceled: true, error: '未选择简报目录' };
+    return buildNewsNow(opts);
+  }
 
   let items = trendCache.items || [];
   if (opts.refresh || !items.length) {
@@ -655,7 +698,7 @@ async function buildNewsNow(opts = {}) {
     broadcast('news:status', { busy: false, last: out });
     try { recall.warm(n.outDir); } catch (_) {}
     if (win && !win.isDestroyed()) {
-      win.webContents.send('ui:toast', `简报已存到 News：${path.basename(out.file)}`);
+      win.webContents.send('ui:toast', `简报已存到 ${path.basename(n.outDir)}：${path.basename(out.file)}`);
     }
     holdUntil = Date.now() + 3000;
     console.log('[news] saved', out.file, out.chars, 'chars');
@@ -939,11 +982,24 @@ function registerIpc() {
     return true;
   });
   ipcMain.handle('news:open-dir', async () => {
-    const n = store.readConfig().news || {};
-    if (!n.outDir) return false;
-    fs.mkdirSync(n.outDir, { recursive: true });
-    await shell.openPath(n.outDir);
-    return true;
+    let n = store.readConfig().news || {};
+    if (!n.outDir) {
+      const dir = await pickNewsDir();
+      if (!dir) return false;
+      n = store.readConfig().news || {};
+    }
+    try {
+      fs.mkdirSync(n.outDir, { recursive: true });
+      await shell.openPath(n.outDir);
+      return true;
+    } catch (e) {
+      console.error('[news] open dir failed', e);
+      return false;
+    }
+  });
+  ipcMain.handle('news:pick-dir', async () => {
+    const dir = await pickNewsDir();
+    return dir ? { ok: true, dir } : { ok: false, canceled: true };
   });
   ipcMain.handle('news:open-file', async (e, file) => {
     const n = store.readConfig().news || {};

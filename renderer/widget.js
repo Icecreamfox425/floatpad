@@ -367,8 +367,18 @@ async function buildNews(body) {
   body.appendChild(head);
 
   const note = document.createElement('div');
-  note.className = 'note';
-  note.textContent = res.dir || '未设置简报目录';
+  note.className = 'note dir-note';
+  note.innerHTML = `<span class="dir-path">${esc(res.dir || '尚未选择简报目录')}</span>`
+    + `<span class="dir-edit" id="newsDirEdit" role="button" title="更改简报目录">${res.dir ? '更改' : '选择目录'}</span>`;
+  note.querySelector('#newsDirEdit').onclick = async (e) => {
+    e.stopPropagation();
+    const r = await fp.newsPickDir();
+    if (r && r.ok) {
+      newsState.error = '';
+      toast('简报目录已更新');
+      buildNews($('#pbody'));
+    }
+  };
   body.appendChild(note);
 
   const act = document.createElement('div');
@@ -384,6 +394,7 @@ async function buildNews(body) {
     const r = await fp.newsBuild({});
     newsState.busy = false;
     if (!r.ok) {
+      if (r.canceled) { buildNews($('#pbody')); return; }
       newsState.error = r.error || '生成失败';
       toast(newsState.error, 'err');
     }
@@ -392,7 +403,10 @@ async function buildNews(body) {
   act.appendChild(b1);
   const b2 = document.createElement('button');
   b2.textContent = '打开文件夹';
-  b2.onclick = () => fp.newsOpenDir();
+  b2.onclick = async () => {
+    const ok = await fp.newsOpenDir();
+    if (ok && S.mode === 'panel' && S.panel === 'news') buildNews($('#pbody'));
+  };
   act.appendChild(b2);
   body.appendChild(act);
 
@@ -618,7 +632,7 @@ function buildSettings(body) {
 
   /* 新闻简报 */
   const newsCfg = Object.assign(
-    { auto: true, outDir: 'E:\\News', maxItems: 20, minGapHours: 6, humanize: true, recall: true },
+    { auto: true, outDir: '', maxItems: 20, minGapHours: 6, humanize: true, recall: true },
     S.cfg.news || {}
   );
   const saveNews = async (patch) => {
@@ -646,7 +660,8 @@ function buildSettings(body) {
   const dirRow = document.createElement('div');
   dirRow.className = 'colorrow';
   dirRow.innerHTML = `<span style="font-size:10px;color:var(--dim);flex:none">目录</span>`
-    + `<input type="text" id="newsDir" value="${esc(newsCfg.outDir || '')}" placeholder="E:\\News">`;
+    + `<input type="text" id="newsDir" value="${esc(newsCfg.outDir || '')}" placeholder="尚未选择">`
+    + `<button type="button" class="mini" id="newsDirPick">选择</button>`;
   s6.appendChild(dirRow);
 
   const numRow = document.createElement('div');
@@ -773,9 +788,21 @@ function buildSettings(body) {
   if (newsDir) {
     newsDir.onchange = async (e) => {
       const v = e.target.value.trim();
-      if (!v) return;
       await saveNews({ outDir: v });
-      toast('简报目录已保存');
+      toast(v ? '简报目录已保存' : '已清空，下次生成时会重新选择目录');
+    };
+  }
+
+  const newsDirPick = $('#newsDirPick');
+  if (newsDirPick) {
+    newsDirPick.onclick = async () => {
+      const r = await fp.newsPickDir();
+      if (r && r.ok) {
+        newsCfg.outDir = r.dir;
+        S.cfg = await fp.getCfg();
+        if (newsDir) newsDir.value = r.dir;
+        toast('简报目录已更新');
+      }
     };
   }
 
@@ -808,8 +835,10 @@ function buildSettings(body) {
       newsNow.disabled = false;
       newsNow.textContent = '立即生成';
       if (st) {
-        st.className = 'status ' + (r.ok ? 'ok' : 'err');
-        st.textContent = r.ok ? `✓ 已保存 ${r.name}.md（${r.chars} 字）` : '✗ ' + (r.error || '生成失败');
+        st.className = 'status ' + (r.ok ? 'ok' : (r.canceled ? '' : 'err'));
+        st.textContent = r.ok
+          ? `✓ 已保存 ${r.name}.md（${r.chars} 字）`
+          : (r.canceled ? '已取消选择目录' : '✗ ' + (r.error || '生成失败'));
       }
     };
   }

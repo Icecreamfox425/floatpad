@@ -12,7 +12,7 @@ Windows 桌面 Electron 应用，主体是一个 **屏宽 1/8 × 屏高 1/16** �
 
 
 
-![Version](https://img.shields.io/badge/version-2.0-5ad2ff)
+![Version](https://img.shields.io/badge/version-2.1-5ad2ff)
 
 ---
 
@@ -82,7 +82,7 @@ Windows 桌面 Electron 应用，主体是一个 **屏宽 1/8 × 屏高 1/16** �
 **AI 简报**
 
 - 联网后按间隔自动生成：取当前趋势条目 → 一遍出结构稿 → 二遍用 Humanizer 规则去 AI 味 → 落盘 Markdown。
-- 落到本地文件夹（默认 `E:\News`，可在设置里改），文件名 `YYYY-MM-DD_HHmm.md`，带 frontmatter（素材数、来源、模型、是否润色）。
+- 首次生成简报时弹窗选择保存目录（之后可在简报面板目录后点「更改」，或在设置里重选），文件名 `YYYY-MM-DD_HHmm.md`，带 frontmatter（素材数、来源、模型、是否润色）。
 - 面板里列出历史简报，点击打开独立阅读窗（Markdown 渲染、主题色同步、一键在文件夹中显示）；也能手动「生成今天的简报」。
 - 对话时自动带上简报：常驻「最近 3 篇概要 + 更早篇目索引」（27 篇实测约 1.3k tokens），问到具体日期或主题时再自动附上对应全文，模型能接上你当天聊的新闻；设置里可一键关掉。
 
@@ -183,7 +183,7 @@ npm test
 | 联网后自动生成  | 开         | 关掉就只手动生成                 |
 | 去 AI 味润色 | 开         | 第二遍过 Humanizer 规则        |
 | 对话时带上简报 | 开         | 每轮注入概要与索引（实测 ~1.3k tokens），问到日期/主题再附全文 |
-| 目录       | `E:\News` | 想换盘就改这里，目录不存在会自动创建       |
+| 目录       | 首次生成时选择 | 选一次记住；简报面板目录后点「更改」或在此重选，目录不存在会自动创建 |
 | 间隔（小时）   | 6         | 距上一份不足该间隔就跳过，避免刷屏        |
 | 素材数      | 20        | 送进模型的条目上限，多来源轮转取样，避免单源霸屏 |
 
@@ -267,7 +267,7 @@ trend.json                最近一次采集结果与关键词缓存
 records\YYYY-MM-DD.json   每天的对话，含图片 base64
 ```
 
-简报单独落到你在设置里指定的目录（默认 `E:\News`），不放在 `%APPDATA%`，方便直接当文档用。
+简报单独落到首次生成时你选择的目录，不放在 `%APPDATA%`，方便直接当文档用。
 
 - **API Key 以明文保存在 `config.json`**，没有加密，也没有上传。请勿把该文件提交到任何仓库；本仓库的 `.gitignore` 也已排除常见日志。
 - 图片附件以 data URL 形式存在记录里，体积会随截图数量增长，定期清理 `records\` 即可。
@@ -285,7 +285,7 @@ npm run build
 产物在 `dist\FloatPad-win32-x64\`，用 `@electron/packager` 打包，asar 开启，图标取 `assets/icon.ico`，版本信息与 exe 资源在 `build.mjs` 里配置。
 
 - `FloatPad.exe` 连同同目录的 dll / `resources\` 是一个整体，**不能只拷 exe**。
-- 想换图标：改 `assets/make-icon.js` 里的配色/形状后 `node assets/make-icon.js`，会重出 `icon.png` 与 `icon.ico`。
+- 想换图标：替换 `assets/icon-src.png` 后运行 `python assets/make-icon.py`（需要 Pillow），会重出圆角 `icon.png`（256×256）与多尺寸 `icon.ico`。
 - 自启项记的是绝对路径，整个文件夹搬家后自启会失效——在设置里关一次再开一次即可重新登记。
 - 打包时如果下载 Electron 二进制被卡住（公司网络 / 代理），把 `electron-v41.7.1-win32-x64.zip` 放到任意目录再指过去即可离线构建：
 
