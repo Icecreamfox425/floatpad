@@ -88,4 +88,36 @@ t('记录超预算时从尾部截断', () => {
   assert.ok(sys.content.includes('…'), '应有省略号');
 });
 
+/* ---------- 简报：引用编号 → 链接 ---------- */
+const { attachLinks } = require('../src/news/brief');
+const PICKS = [
+  { sourceLabel: 'Hacker News', url: 'https://news.ycombinator.com/item?id=1', title: 'GitLab prompt injection', summary: '' },
+  { sourceLabel: 'GitHub', url: 'https://github.com/NousResearch/hermes-agent', title: 'hermes-agent', summary: 'agent that grows with usage' },
+  { sourceLabel: 'arXiv', url: 'https://arxiv.org/abs/2612.16666', title: 'Let the Weak Judge', summary: 'weak judge e-commerce relevance' },
+];
+
+console.log('attachLinks');
+t('列表条目的编号变成缩进链接行', () => {
+  const out = attachLinks('- **hermes-agent**：开源 agent（来源：GitHub〔2〕）\n- 下一条', PICKS);
+  const lines = out.split('\n');
+  assert.strictEqual(lines[0], '- **hermes-agent**：开源 agent（来源：GitHub）', '编号应从正文剥掉');
+  assert.strictEqual(lines[1], '  [原文 ↗](https://github.com/NousResearch/hermes-agent)', '链接应在条目下一行且缩进两格');
+  assert.strictEqual(lines[2], '- 下一条', '没有编号的条目保持原样');
+});
+t('段落下的链接单独成行', () => {
+  const out = attachLinks('正文一段（来源：Hacker News〔1〕）\n\n## 下一节', PICKS);
+  assert.strictEqual(out, '正文一段（来源：Hacker News）\n\n[原文 ↗](https://news.ycombinator.com/item?id=1)\n\n## 下一节');
+});
+t('缺编号时按正文兜底匹配', () => {
+  const out = attachLinks('- **Let the Weak Judge**：弱判别信号（来源：arXiv）', PICKS);
+  assert.ok(out.includes('[原文 ↗](https://arxiv.org/abs/2612.16666)'), '应匹配到最像的一条素材');
+});
+t('编号越界不外泄标记也不乱配', () => {
+  const out = attachLinks('- 一条既无来源也无编号的总结', PICKS);
+  assert.strictEqual(out, '- 一条既无来源也无编号的总结');
+  const bad = attachLinks('- 超范围（来源：GitHub〔99〕）', PICKS);
+  assert.ok(!bad.includes('〔'), '不该留下标记');
+  assert.ok(!bad.includes('[原文'), '越界编号不应配到别的素材');
+});
+
 console.log(`\n${pass} passed`);

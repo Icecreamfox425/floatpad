@@ -103,6 +103,7 @@
   ul { margin: 8px 0 8px; padding-left: 18px; }
   li { font-size: 13px; line-height: 1.9; margin: 4px 0; }
   li::marker { color: var(--accent); }
+  .li-sub { display: block; margin-top: 2px; line-height: 1.6; }
   b { color: #fff; font-weight: 600; }
   a { color: var(--accent); text-decoration: none; border-bottom: 1px dashed color-mix(in oklab, var(--accent) 45%, transparent); }
   a:hover { border-bottom-style: solid; text-shadow: 0 0 10px var(--glowc); }
@@ -194,6 +195,7 @@ function md2html(src) {
   const lines = text.split(/\r?\n/);
   let html = '';
   let inList = false;
+  let liOpen = false;
   let inCode = false;
   let para = [];
 
@@ -204,7 +206,10 @@ function md2html(src) {
     }
   };
   const closeList = () => {
-    if (inList) { html += '</ul>'; inList = false; }
+    if (inList) {
+      if (liOpen) { html += '</li>'; liOpen = false; }
+      html += '</ul>'; inList = false;
+    }
   };
 
   for (const raw of lines) {
@@ -233,7 +238,14 @@ function md2html(src) {
     if ((m = line.match(/^\s*[-*]\s+(.*)$/))) {
       flushPara();
       if (!inList) { html += '<ul>'; inList = true; }
-      html += `<li>${inline(m[1])}</li>`;
+      if (liOpen) html += '</li>';
+      html += `<li>${inline(m[1])}`;
+      liOpen = true;
+      continue;
+    }
+    // 条目续行（两格以上缩进）：简报里挂在每条下面的「原文」链接就走这里
+    if (inList && liOpen && /^\s{2,}\S/.test(raw)) {
+      html += `<span class="li-sub">${inline(line.trim())}</span>`;
       continue;
     }
     if ((m = line.match(/^>\s?(.*)$/))) {
@@ -241,6 +253,7 @@ function md2html(src) {
       html += `<blockquote>${inline(m[1])}</blockquote>`;
       continue;
     }
+    closeList();
     para.push(line.trim());
   }
   flushPara(); closeList();

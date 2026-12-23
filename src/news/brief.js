@@ -54,6 +54,87 @@ function pick(items, max) {
   return out;
 }
 
+/* ---------------- 引用 → 链接 ---------------- */
+
+const CITE_RE = /〔\s*(\d{1,2})\s*〕/g;
+
+/** 从一行里摘出〔n〕并清掉空括号，返回 { text, ids } */
+function takeCites(line) {
+  const ids = [];
+  const text = String(line || '')
+    .replace(CITE_RE, (_, n) => { ids.push(Number(n)); return ''; })
+    .replace(/（\s*）|\(\s*\)|\[\s*\]/g, '')
+    .replace(/\s+$/, '');
+  return { text, ids };
+}
+
+/** 简单分词：英文词 + 中文二元组，用于把没标编号的条目对回素材 */
+function tokensOf(s) {
+  const out = new Set();
+  const low = String(s || '').toLowerCase();
+  for (const m of low.matchAll(/[a-z][a-z0-9.+#-]{1,}/g)) out.add(m[0]);
+  for (const run of low.match(/[\u4e00-\u9fff]+/g) || []) {
+    for (let i = 0; i + 1 < run.length; i++) out.add(run.slice(i, i + 2));
+  }
+  return out;
+}
+
+/** 模型漏标编号时，按正文与素材的重合度找最像的一条 */
+function guessItem(line, picked) {
+  const lt = tokensOf(line);
+  if (!lt.size) return null;
+  const src = (String(line).match(/来源[：:]\s*([^\s（）()〔〕#]+)/) || [])[1] || '';
+  let best = null;
+  let bestScore = 0;
+  for (const it of picked) {
+    const itT = tokensOf(`${it.title} ${it.summary || ''} ${(it.extra && it.extra.lang) || ''}`);
+    let s = 0;
+    for (const t of lt) if (itT.has(t)) s += t.length >= 4 ? 2 : 1;
+    if (src && it.sourceLabel === src) s += 2;
+    if (s > bestScore) { bestScore = s; best = it; }
+  }
+  return bestScore >= 3 ? best : null;
+}
+
+function linkLine(items) {
+  const uniq = [];
+  for (const it of items) {
+    if (it && /^https?:/i.test(it.url || '') && !uniq.some((x) => x.url === it.url)) uniq.push(it);
+  }
+  if (!uniq.length) return '';
+  if (uniq.length === 1) return `[原文 ↗](${uniq[0].url})`;
+  return uniq.map((it, i) => `[原文 ${i + 1} ↗](${it.url})`).join(' · ');
+}
+
+/**
+ * 把正文里的〔n〕换成对应素材的链接：
+ * 列表条目 → 缩进续行（阅读窗显示在条目文字下面）；段落 → 单独一行放在段落下方。
+ */
+function attachLinks(body, picked) {
+  const lines = String(body || '').split(/\r?\n/);
+  const out = [];
+  for (const raw of lines) {
+    const isBullet = /^\s*[-*]\s+/.test(raw);
+    const { text, ids } = takeCites(raw);
+    const cited = [];
+    for (const n of ids) {
+      const it = picked[n - 1];
+      if (it) cited.push(it);
+    }
+    if (!cited.length && (ids.length || /来源/.test(text))) {
+      const g = guessItem(text, picked);
+      if (g) cited.push(g);
+    }
+    out.push(text);
+    if (!cited.length) continue;
+    const link = linkLine(cited);
+    if (!link) continue;
+    if (isBullet) out.push(`  ${link}`);
+    else out.push('', link, '');
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
   return dir;
@@ -163,6 +244,8 @@ async function build(opts) {
 
   body = body.replace(/\{日期\}/g, t.date);
   if (!/^#\s/m.test(body)) body = `# ${t.date} AI 简报\n\n${body}`;
+  // 引用编号换成真实链接：放在润色之后做，链接不会经过模型改写
+  body = attachLinks(body, picked);
 
   const sources = [...new Set(picked.map((it) => it.sourceLabel))];
   const front = [
@@ -190,4 +273,4 @@ async function build(opts) {
   };
 }
 
-module.exports = { build, list, read, shouldBuild, lastBuiltAt, pick, stamp, NAME_RE };
+module.exports = { build, list, read, shouldBuild, lastBuiltAt, pick, stamp, NAME_RE, attachLinks };

@@ -1035,7 +1035,10 @@ function bind() {
   /* 主进程事件 */
   fp.onExpanded(() => document.body.classList.remove('collapsed'));
   fp.onDock(({ edge }) => { if (edge) document.body.dataset.dock = edge; });
-  fp.onDrag(({ on }) => {
+  fp.onDrag(({ on, edge }) => {
+    // 拖到另一侧松手后主进程会把新停靠边带回来，必须落到 data-dock 上，
+    // 否则镜像样式（尤其收起时露出的把柄）还按旧边算，拖到左边就看不见小条。
+    if (edge) document.body.dataset.dock = edge;
     document.body.classList.toggle('dragging', !!on);
     if (!on) document.body.classList.remove('dragging');
   });
