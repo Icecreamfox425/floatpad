@@ -40,7 +40,10 @@ const SYS_HEAD = [
  * @param {{text:string, images?:string[], extraDates?:string[], budget?:number}} payload
  */
 function buildMessages(readDay, today, payload) {
-  const { text, images = [], extraDates = [], budget = 6000 } = payload || {};
+  const {
+    text, images = [], extraDates = [], budget = 6000,
+    news = '', newsDocs = '',
+  } = payload || {};
   const dates = [today, ...extraDates.filter((d) => d && d !== today)];
   const blocks = [];
 
@@ -55,11 +58,13 @@ function buildMessages(readDay, today, payload) {
 
   const sys = [
     SYS_HEAD,
+    news ? `\n${news}` : '',
     extraDates.length
       ? `本轮额外检索了这些日期的记录：${extraDates.join('、')}`
       : '本轮只检索了今天的记录。',
     blocks.length ? `\n可用参考记录：\n${blocks.join('\n\n')}` : '\n今天暂无历史记录。',
-  ].join('\n');
+    newsDocs ? `\n${newsDocs}` : '',
+  ].filter((s) => s !== '').join('\n');
 
   const content = images.length
     ? [{ type: 'text', text }, ...images.slice(0, 6).map((u) => ({ type: 'image_url', image_url: { url: u } }))]

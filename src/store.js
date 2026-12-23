@@ -41,6 +41,7 @@ const DEFAULTS = {
     maxItems: 20,
     minGapHours: 6,
     humanize: true,
+    recall: true, // 对话时带上简报概要与索引
   },
 };
 

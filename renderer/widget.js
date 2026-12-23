@@ -618,7 +618,7 @@ function buildSettings(body) {
 
   /* 新闻简报 */
   const newsCfg = Object.assign(
-    { auto: true, outDir: 'E:\\News', maxItems: 20, minGapHours: 6, humanize: true },
+    { auto: true, outDir: 'E:\\News', maxItems: 20, minGapHours: 6, humanize: true, recall: true },
     S.cfg.news || {}
   );
   const saveNews = async (patch) => {
@@ -637,6 +637,11 @@ function buildSettings(body) {
   humanSw.className = 'switchrow';
   humanSw.innerHTML = `<span>去 AI 味润色</span><input type="checkbox" id="newsHuman"><i></i>`;
   s6.appendChild(humanSw);
+
+  const recallSw = document.createElement('label');
+  recallSw.className = 'switchrow';
+  recallSw.innerHTML = `<span>对话时带上简报</span><input type="checkbox" id="newsRecall"><i></i>`;
+  s6.appendChild(recallSw);
 
   const dirRow = document.createElement('div');
   dirRow.className = 'colorrow';
@@ -756,6 +761,12 @@ function buildSettings(body) {
   if (newsHuman) {
     newsHuman.checked = newsCfg.humanize !== false;
     newsHuman.onchange = (e) => saveNews({ humanize: e.target.checked });
+  }
+
+  const newsRecall = $('#newsRecall');
+  if (newsRecall) {
+    newsRecall.checked = newsCfg.recall !== false;
+    newsRecall.onchange = (e) => saveNews({ recall: e.target.checked });
   }
 
   const newsDir = $('#newsDir');

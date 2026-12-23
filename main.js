@@ -13,6 +13,7 @@ const { Collector } = require('./src/trend/collector');
 const analyzer = require('./src/trend/analyzer');
 const NetworkMonitor = require('./src/trend/monitor');
 const brief = require('./src/news/brief');
+const recall = require('./src/news/recall');
 
 const STRIP_H = 26;   // 主体矩形下方外挂截图按钮的透明带
 const PEEK = 10;      // 收起后露出的宽度
@@ -652,6 +653,7 @@ async function buildNewsNow(opts = {}) {
     });
     broadcast('news:done', out);
     broadcast('news:status', { busy: false, last: out });
+    try { recall.warm(n.outDir); } catch (_) {}
     if (win && !win.isDestroyed()) {
       win.webContents.send('ui:toast', `简报已存到 News：${path.basename(out.file)}`);
     }
@@ -840,8 +842,27 @@ function registerIpc() {
     const { clean, dates } = ctx.extractDates(raw);
     if (!clean && !images.length) return { error: '内容为空' };
 
+    // 简报召回：常驻概要与索引 + 按问题附全文（不额外调用模型）
+    let newsIndex = '';
+    let newsDocs = '';
+    const nCfg = cfg.news || {};
+    if (nCfg.recall !== false && nCfg.outDir) {
+      try {
+        const got = recall.compose(nCfg.outDir, { text: raw, today: store.dateKey() });
+        newsIndex = got.index;
+        newsDocs = got.docs;
+        if (got.stats.briefs) {
+          console.log('[news] recall', got.stats.briefs, 'briefs', got.stats.indexTokens, 'tok index', got.stats.docs.length ? `+ full: ${got.stats.docs.join(', ')}` : '');
+        }
+      } catch (err) {
+        console.error('[news] recall failed', err && err.message);
+      }
+    }
+
     const userRec = store.appendRecord({ role: 'user', text: clean, images });
-    const messages = ctx.buildMessages(store.readDay, store.dateKey(), { text: clean, images, extraDates: dates, budget: cfg.contextChars });
+    const messages = ctx.buildMessages(store.readDay, store.dateKey(), {
+      text: clean, images, extraDates: dates, budget: cfg.contextChars, news: newsIndex, newsDocs,
+    });
     const streamId = payload.streamId || `${Date.now()}`;
     let acc = '';
     chatAbort = new AbortController();

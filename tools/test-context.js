@@ -120,4 +120,104 @@ t('编号越界不外泄标记也不乱配', () => {
   assert.ok(!bad.includes('[原文'), '越界编号不应配到别的素材');
 });
 
+/* ---------- 简报召回：概要 / 索引 / 按需全文 ---------- */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const recall = require('../src/news/recall');
+
+const NEWS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fp-news-'));
+const brief1 = [
+  '---', 'date: 2026-12-21T01:00:00.000Z', 'items: 20', 'sources: GitHub、Hacker News', 'model: deepseek-flash', 'humanized: true', '---',
+  '# 2026-12-21 AI 简报', '',
+  '## 今天最值得知道的一件事',
+  'Anthropic 发布新一代模型。这是 12-21 的独有头条。', '',
+  '[原文 ↗](https://example.com/a)', '',
+  '## 其余动态',
+  '- **Rattle 项目**：一个会被提及的独有词。', '  [原文 ↗](https://example.com/b)',
+  '- **普通条目**：没有特别关键词。', '',
+].join('\n');
+const brief2 = [
+  '---', 'date: 2026-12-23T00:36:00.000Z', 'items: 20', 'sources: GitHub', 'model: deepseek-flash', '---',
+  '# 2026-12-23 AI 简报', '',
+  '## Mistral 发布 Discovery', '官方标题是把前沿 AI 交到科学家手里。旧版格式没有小标题。', '',
+  '## 其余动态',
+  '- **Google GNM**：参数化人体模型。',
+].join('\n');
+const brief3 = [
+  '---', 'date: 2026-12-23T06:36:00.000Z', 'items: 20', 'sources: GitHub、arXiv', 'model: deepseek-flash', '---',
+  '# 2026-12-23 AI 简报', '',
+  '## 今天最值得知道的一件事',
+  'NVIDIA 开源 NOCA 计算机操作 agent。它的亮点是隔离环境执行。', '',
+  '## 其余动态',
+  '- **Mistral Discovery**：科研工作流。',
+  '- **OpenRouter**：可验证零留存。',
+].join('\n');
+fs.writeFileSync(path.join(NEWS_DIR, '2026-12-21_0900.md'), brief1, 'utf8');
+fs.writeFileSync(path.join(NEWS_DIR, '2026-12-23_0836.md'), brief2, 'utf8');
+fs.writeFileSync(path.join(NEWS_DIR, '2026-12-23_1436.md'), brief3, 'utf8');
+const TODAY3 = '2026-12-23';
+
+console.log('recall');
+t('解析新旧两种格式的概要与条目名', () => {
+  const es = recall.load(NEWS_DIR);
+  assert.strictEqual(es.length, 3);
+  assert.strictEqual(es[0].label, '2026-12-23 14:36', '按时间倒序');
+  assert.ok(es[0].lead.includes('NVIDIA 开源 NOCA'));
+  assert.deepStrictEqual(es[0].bullets.map((b) => b.head), ['Mistral Discovery', 'OpenRouter']);
+  assert.ok(es[1].lead.includes('Mistral 发布 Discovery'), '旧版格式首段应作为头条');
+  assert.strictEqual(es[1].bullets[0].head, 'Google GNM');
+  assert.ok(!es[0].lead.includes('[原文'), '概要里不应带链接标记');
+});
+t('默认只注入概要 + 索引，不附全文', () => {
+  const r = recall.compose(NEWS_DIR, { text: '今天有什么值得看的', today: TODAY3 });
+  assert.ok(r.index.includes('2026-12-23 14:36 简报'));
+  assert.ok(r.index.includes('头条：NVIDIA 开源 NOCA'));
+  assert.ok(r.index.includes('条目：Mistral Discovery；OpenRouter'));
+  assert.ok(r.index.includes('2026-12-23 08:36 简报'), 'recentCount=3 时三篇都是概要');
+  const narrow = recall.compose(NEWS_DIR, { text: 'x', today: TODAY3, recentCount: 1 });
+  assert.ok(narrow.index.includes('- 12-21 09:00：Anthropic 发布新一代模型'), '较早篇目压成一行索引');
+  assert.ok(narrow.index.includes('- 12-23 08:36：Mistral 发布 Discovery'), '旧版格式索引带主题名');
+  assert.strictEqual(r.docs, '', '无关问题不应附全文');
+  assert.deepStrictEqual(r.stats.docs, []);
+  assert.strictEqual(r.stats.recent, 3);
+});
+t('问及日期时附对应简报全文（同一天多篇都带上）', () => {
+  const r = recall.compose(NEWS_DIR, { text: '12-23 的简报说了啥', today: TODAY3 });
+  assert.strictEqual(r.stats.docs.length, 2);
+  assert.ok(r.docs.includes('## Mistral 发布 Discovery'));
+  assert.ok(r.docs.includes('NVIDIA 开源 NOCA'));
+  assert.ok(!r.docs.includes('Rattle 项目'), '没问到的日期不应附上');
+});
+t('#日期 精确命中单篇', () => {
+  const r = recall.compose(NEWS_DIR, { text: '#2026-12-21 那天说了什么', today: TODAY3 });
+  assert.deepStrictEqual(r.stats.docs, ['2026-12-21 09:00']);
+  assert.ok(r.docs.includes('Rattle 项目'));
+});
+t('相对词只在问及简报时触发', () => {
+  const a = recall.compose(NEWS_DIR, { text: '今天的简报说了什么', today: TODAY3 });
+  assert.ok(a.stats.docs.length >= 1, '今天的简报应附上');
+  const b = recall.compose(NEWS_DIR, { text: '昨天我们聊了什么', today: TODAY3 });
+  assert.strictEqual(b.docs, '', '普通聊天里的“昨天”不该触发简报召回');
+});
+t('按关键词命中相关简报并附全文', () => {
+  const r = recall.compose(NEWS_DIR, { text: 'NOCA 那个开源项目具体是什么', today: TODAY3 });
+  assert.deepStrictEqual(r.stats.docs, ['2026-12-23 14:36']);
+  assert.ok(r.docs.includes('隔离环境执行'));
+});
+t('预算不足时截断索引并注明未列出篇数', () => {
+  const r = recall.compose(NEWS_DIR, { text: 'x', today: TODAY3, budget: 100, recentCount: 0 });
+  assert.ok(r.index.includes('未列出'), '应提示有未列出的篇目');
+  assert.ok(r.stats.indexTokens < 400, '应被预算截断');
+});
+t('buildMessages 注入简报索引与按需全文', () => {
+  const r = recall.compose(NEWS_DIR, { text: '#2026-12-21 说了什么', today: TODAY3 });
+  const [sys] = buildMessages(readDay, TODAY, { text: 'x', news: r.index, newsDocs: r.docs });
+  assert.ok(sys.content.includes('【AI 简报档案】'));
+  assert.ok(sys.content.includes('Rattle 项目'));
+  assert.ok(sys.content.includes('全文 · 2026-12-21 09:00'));
+  assert.ok(sys.content.indexOf('【AI 简报档案】') < sys.content.indexOf('的聊天记录'), '简报块放在聊天记录之前，前缀稳定利缓存');
+});
+fs.rmSync(NEWS_DIR, { recursive: true, force: true });
+
 console.log(`\n${pass} passed`);
